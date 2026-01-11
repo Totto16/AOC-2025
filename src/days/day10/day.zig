@@ -874,6 +874,8 @@ fn Matrix(comptime Type: type) type {
                 while (equations_to_solve_idx.items.len != 0) {
                     var made_progress = false;
 
+                    std.debug.print("equations_to_solve_idx: {any} {}\n", .{ equations_to_solve_idx.items, equations_to_solve_idx.items.len });
+
                     for_loop: for (equations_to_solve_idx.items, 0..) |eq_idx, eq_s_idx| {
                         const eq = self.equations[eq_idx];
 
@@ -900,7 +902,6 @@ fn Matrix(comptime Type: type) type {
                         switch (is_solveable) {
                             .no => {},
                             .already_solved => {
-                                state[eq_idx] = .solved;
                                 _ = equations_to_solve_idx.swapRemove(eq_s_idx);
                                 made_progress = true;
 
@@ -908,7 +909,7 @@ fn Matrix(comptime Type: type) type {
                                 break :for_loop;
                             },
                             .yes => |var_idx| {
-                                state[eq_idx] = .solved;
+                                state[var_idx] = .solved;
                                 _ = equations_to_solve_idx.swapRemove(eq_s_idx);
                                 made_progress = true;
 
