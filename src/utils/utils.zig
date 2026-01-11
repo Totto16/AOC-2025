@@ -53,6 +53,7 @@ pub const SolveErrors = day.SolveErrors;
 pub const Solution = day.Solution;
 pub const DayOptions = day.DayOptions;
 pub const SolveCategory = day.SolveCategory;
+pub const WhichPart = day.WhichPart;
 
 pub const StackManaged = stack.StackManaged;
 

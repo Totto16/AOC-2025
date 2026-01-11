@@ -101,7 +101,15 @@ const FileGetResult = union(enum) {
 };
 
 pub const DayOptions = struct {
-    profile: bool = false,
+    profile: bool,
+    part: ?WhichPart,
+
+    pub fn default() DayOptions {
+        return .{
+            .profile = false,
+            .part = null,
+        };
+    }
 };
 
 pub const Day = struct {
@@ -298,12 +306,14 @@ pub const Day = struct {
         try progress_manager.end();
     }
 
-    fn runImpl(self: *const Day, allocator: std.mem.Allocator, options: ?DayOptions, progress_sub_manager: *terminal_progress.ProgressSubManager) !void {
-        var profile: bool = false;
-
-        if (options) |opt| {
-            profile = opt.profile;
-        }
+    fn runImpl(self: *const Day, allocator: std.mem.Allocator, options_opt: ?DayOptions, progress_sub_manager: *terminal_progress.ProgressSubManager) !void {
+        const options: DayOptions = blk: {
+            if (options_opt) |options| {
+                break :blk options;
+            } else {
+                break :blk DayOptions.default();
+            }
+        };
 
         var tracker: Tracker = Tracker.init();
 
@@ -320,18 +330,22 @@ pub const Day = struct {
                     tracker.startTiming();
                     try sub_node.addItems(1);
 
-                    const solution_1 = self.solve(allocator, input_1, .first, .normal) catch |err| {
-                        try self.printError(.first, true, err);
-                        return;
-                    };
+                    if (options.part != WhichPart.second) {
+                        const solution_1 = self.solve(allocator, input_1, .first, .normal) catch |err| {
+                            try self.printError(.first, true, err);
+                            return;
+                        };
 
-                    const tracker_result = tracker.endTiming();
-                    if (profile) {
-                        try tracker_result.display();
+                        const tracker_result = tracker.endTiming();
+                        if (options.profile) {
+                            try tracker_result.display();
+                        }
+                        try sub_node.completeOne();
+                        try self.printResult(.first, solution_1);
+                    } else {
+                        // skip this one
+                        try sub_node.completeOne();
                     }
-                    try sub_node.completeOne();
-
-                    try self.printResult(.first, solution_1);
                 },
                 .not_found => |file_name| {
                     defer allocator.free(file_name);
@@ -350,18 +364,23 @@ pub const Day = struct {
                     tracker.startTiming();
                     try sub_node.addItems(1);
 
-                    const solution_2 = self.solve(allocator, input_2, .second, .normal) catch |err| {
-                        try self.printError(.second, true, err);
-                        return;
-                    };
+                    if (options.part != WhichPart.first) {
+                        const solution_2 = self.solve(allocator, input_2, .second, .normal) catch |err| {
+                            try self.printError(.second, true, err);
+                            return;
+                        };
 
-                    const tracker_result = tracker.endTiming();
-                    if (profile) {
-                        try tracker_result.display();
+                        const tracker_result = tracker.endTiming();
+                        if (options.profile) {
+                            try tracker_result.display();
+                        }
+                        try sub_node.completeOne();
+
+                        try self.printResult(.second, solution_2);
+                    } else {
+                        // skip this one
+                        try sub_node.completeOne();
                     }
-                    try sub_node.completeOne();
-
-                    try self.printResult(.second, solution_2);
                 },
                 .not_found => |file_name| {
                     defer allocator.free(file_name);
@@ -402,7 +421,7 @@ pub const Day = struct {
         }
     }
 
-    pub fn @"test"(self: *const Day, allocator: std.mem.Allocator) !void {
+    pub fn @"test"(self: *const Day, allocator: std.mem.Allocator, part: ?WhichPart) !void {
         {
             const solutions_1m = Day.getSolutions(self.solutions.first);
 
@@ -412,18 +431,26 @@ pub const Day = struct {
                     .found => |input_1| {
                         defer allocator.free(input_1);
 
-                        const solution_1 = self.solve(allocator, input_1, .first, .example) catch |err| {
-                            try self.printError(.first, false, err);
-                            try std.testing.expect(false);
-                            return;
-                        };
+                        if (part != WhichPart.second) {
+                            const solution_1 = self.solve(allocator, input_1, .first, .example) catch |err| {
+                                try self.printError(.first, false, err);
+                                try std.testing.expect(false);
+                                return;
+                            };
 
-                        try std.testing.expectEqual(solutions_1.solution, solution_1);
+                            try std.testing.expectEqual(solutions_1.solution, solution_1);
+                        } else {
+                            //skip this part
+                        }
                     },
                     .not_found => |file_name| {
                         defer allocator.free(file_name);
                         try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " File for example 1 not found: {s}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }) ++ .{file_name});
                     },
+                }
+            } else {
+                if (part == WhichPart.first) {
+                    try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " Solution function part 1 not found, but requested it explicitly\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }));
                 }
             }
         }
@@ -437,18 +464,26 @@ pub const Day = struct {
                     .found => |input_2| {
                         defer allocator.free(input_2);
 
-                        const solution_2 = self.solve(allocator, input_2, .second, .example) catch |err| {
-                            try self.printError(.second, false, err);
-                            try std.testing.expect(false);
-                            return;
-                        };
+                        if (part != WhichPart.first) {
+                            const solution_2 = self.solve(allocator, input_2, .second, .example) catch |err| {
+                                try self.printError(.second, false, err);
+                                try std.testing.expect(false);
+                                return;
+                            };
 
-                        try std.testing.expectEqual(solutions_2.solution, solution_2);
+                            try std.testing.expectEqual(solutions_2.solution, solution_2);
+                        } else {
+                            //skip this part
+                        }
                     },
                     .not_found => |file_name| {
                         defer allocator.free(file_name);
                         try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " File for example 2 not found: {s}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }) ++ .{file_name});
                     },
+                }
+            } else {
+                if (part == WhichPart.second) {
+                    try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " Solution function part 2 not found, but requested it explicitly\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }));
                 }
             }
         }
@@ -465,19 +500,27 @@ pub const Day = struct {
                         .found => |input_1| {
                             defer allocator.free(input_1);
 
-                            const solution_1 = self.solve(allocator, input_1, .first, .normal) catch |err| {
-                                try self.printError(.first, false, err);
-                                try std.testing.expect(false);
-                                return;
-                            };
+                            if (part != WhichPart.second) {
+                                const solution_1 = self.solve(allocator, input_1, .first, .normal) catch |err| {
+                                    try self.printError(.first, false, err);
+                                    try std.testing.expect(false);
+                                    return;
+                                };
 
-                            try std.testing.expectEqual(real_sol, solution_1);
+                                try std.testing.expectEqual(real_sol, solution_1);
+                            } else {
+                                //skip this part
+                            }
                         },
                         .not_found => |file_name| {
                             defer allocator.free(file_name);
                             try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " File for part 1 not found: {s}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }) ++ .{file_name});
                         },
                     }
+                }
+            } else {
+                if (part == WhichPart.first) {
+                    try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " Solution function part 1 not found, but requested it explicitly\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }));
                 }
             }
         }
@@ -492,19 +535,27 @@ pub const Day = struct {
                         .found => |input_2| {
                             defer allocator.free(input_2);
 
-                            const solution_2 = self.solve(allocator, input_2, .second, .normal) catch |err| {
-                                try self.printError(.second, false, err);
-                                try std.testing.expect(false);
-                                return;
-                            };
+                            if (part != WhichPart.first) {
+                                const solution_2 = self.solve(allocator, input_2, .second, .normal) catch |err| {
+                                    try self.printError(.second, false, err);
+                                    try std.testing.expect(false);
+                                    return;
+                                };
 
-                            try std.testing.expectEqual(real_sol, solution_2);
+                                try std.testing.expectEqual(real_sol, solution_2);
+                            } else {
+                                //skip this part
+                            }
                         },
                         .not_found => |file_name| {
                             defer allocator.free(file_name);
                             try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " File for part 2 not found: {s}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }) ++ .{file_name});
                         },
                     }
+                }
+            } else {
+                if (part == WhichPart.second) {
+                    try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " Solution function part 2 not found, but requested it explicitly\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Red }));
                 }
             }
         }

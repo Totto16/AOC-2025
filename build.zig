@@ -367,7 +367,9 @@ pub fn build(b: *std.Build) !void {
                 \\
                 \\    const day = @import("day{:0>2}").day;
                 \\
-                \\    try day.@"test"(gpa.allocator());
+                \\    const part = null;
+                \\
+                \\    try day.@"test"(gpa.allocator(), part);
                 \\}}
                 \\
             , .{ dayObj.num, dayObj.num }));
