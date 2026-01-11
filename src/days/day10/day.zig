@@ -874,8 +874,6 @@ fn Matrix(comptime Type: type) type {
                 while (equations_to_solve_idx.items.len != 0) {
                     var made_progress = false;
 
-                    std.debug.print("equations_to_solve_idx: {any} {}\n", .{ equations_to_solve_idx.items, equations_to_solve_idx.items.len });
-
                     for_loop: for (equations_to_solve_idx.items, 0..) |eq_idx, eq_s_idx| {
                         const eq = self.equations[eq_idx];
 
@@ -1779,6 +1777,8 @@ fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input:
         sum += result;
     }
 
+    std.debug.print("FINAL RESULT: {}\n", .{sum});
+
     return utils.Solution{ .u64 = sum };
 }
 
@@ -2006,6 +2006,23 @@ test "day 10 - solve second - i64" {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
     const MatrixTypeTest: type = i64;
+
+    const testInput =
+        \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
+        \\[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
+        \\[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
+    ;
+
+    const rows_sum = 10 + 12 + 11;
+
+    const result = try solveSecondImpl(MatrixTypeTest, gpa.allocator(), testInput);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
+
+test "day 10 - solve second - f64" {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa.deinit();
+    const MatrixTypeTest: type = f64;
 
     const testInput =
         \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
