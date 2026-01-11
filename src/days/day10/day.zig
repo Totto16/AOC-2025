@@ -411,23 +411,6 @@ fn DfsTwo(comptime MatrixType: type) type {
         };
 
         pub fn solve_equations(self: *const Self, state: *const State) utils.SolveErrors!?u64 {
-            //std.debug.print("solve equations:\n{f}\n", .{self.equations});
-
-            // var log = false;
-
-            // if (state.free_variables.len == 2) {
-            //     if (state.free_variables[0] == 1 and state.free_variables[1] == 0) {
-            //         log = true;
-            //         std.debug.print("NOW ABORTING SOON\n", .{});
-            //     }
-            // }
-
-            // defer {
-            //     if (log) {
-            //         std.debug.panic("HERE\n", .{});
-            //     }
-            // }
-
             var variables = try self.alloc.alignedAlloc(SolvedVariable, std.mem.Alignment.of(SolvedVariable), self.equations.variables.len);
             defer self.alloc.free(variables);
 
@@ -443,14 +426,11 @@ fn DfsTwo(comptime MatrixType: type) type {
             var sum: u64 = utils.sum(u64, state.free_variables);
 
             for (self.solve_path.solve_order) |solveable_un| {
-                // std.debug.print("variables: {any}\n(1, 0, 5, 1, 3, 0)\n", .{variables});
                 switch (solveable_un) {
                     .already_solved => {
-                        //  std.debug.print("already solved\n", .{});
-                        //TODO: do we need to do something here?
+                        // nothing needs to be done here
                     },
                     .solve_with => |solveable| {
-                        //     std.debug.print("solve eq {}, var {}\n", .{ solveable.eq_idx, solveable.var_idx });
                         const eq = self.equations.equations[solveable.eq_idx];
 
                         var divide_after: ?MatrixType = null;
@@ -493,10 +473,6 @@ fn DfsTwo(comptime MatrixType: type) type {
                         }
 
                         if (divide_after) |div_val| {
-                            //TODO: check if int and float are handled correctly
-
-                            //  std.debug.print("divide = {} / {}\n", .{ rhs, div_val });
-
                             const result: VariablesType = result_blk: {
                                 switch (@typeInfo(MatrixType)) {
                                     .int => |_| {
@@ -513,7 +489,6 @@ fn DfsTwo(comptime MatrixType: type) type {
 
                                         if (!isDivisible) {
                                             // not a whole solution, return null to indicate that!
-                                            //   std.debug.print("not a whole solution: {} / {}\n", .{ rhs, div_val });
                                             return null;
                                         }
 
@@ -523,7 +498,6 @@ fn DfsTwo(comptime MatrixType: type) type {
                                         };
 
                                         if (result < 0) {
-                                            // std.debug.print("negative: {}\n", .{result});
                                             return null;
                                         }
 
@@ -568,7 +542,6 @@ fn DfsTwo(comptime MatrixType: type) type {
                 }
             }
 
-            // std.debug.print("variables: {any}\n(1, 0, 5, 1, 3, 0)\n", .{variables});
             return sum;
         }
 
@@ -577,10 +550,6 @@ fn DfsTwo(comptime MatrixType: type) type {
 
             if (self.solve_path.free_variables.len == state.free_variables.len) {
                 const result = try self.solve_equations(state);
-                //  std.debug.print("solve_equations result: {} {?}\n", .{ state, result });
-                //if (result == null) {
-                //    std.debug.panic("HERE: {f}", .{self.equations});
-                //}
                 return result;
             }
 
@@ -1120,8 +1089,6 @@ fn Matrix(comptime Type: type) type {
         const SolveErrors = utils.SolveErrors || error{NeedSolveAgain};
 
         fn trySolveImpl(self: *Self, allocator: utils.Allocator) SolveErrors!Equations {
-            //std.debug.print("SOLVE INIT\n", .{});
-            //std.debug.print("Matrix: {f}\n", .{self});
 
             // solving the equations using  Gaussian_elimination:
             // see: https://en.wikipedia.org/wiki/Gaussian_elimination
@@ -1153,9 +1120,6 @@ fn Matrix(comptime Type: type) type {
                 }
             }
 
-            //std.debug.print("SOLVE OPER 1 finished\n", .{});
-            //std.debug.print("Matrix: {f}\n", .{self});
-
             // perform op 3 until we have upper echelon form, triangular form
             // skip op 2, as we already have 1s in the places, given by the fact, that we have 0 or 1 before each prefix!
             { // part 1, only zeros under the triangle
@@ -1181,10 +1145,6 @@ fn Matrix(comptime Type: type) type {
                             row_selected = 0;
                             continue;
                         }
-
-                        // std.debug.print("MATRIX {f}\n", .{self});
-
-                        // std.debug.print("row at start: {} {} {any}\n", .{ column_selected, row_selected, self.content[column_selected] });
 
                         if (column_selected == 0) {
                             // special handling for row 0, as this can't change from other rows, but the pivot offset can change here
@@ -1262,9 +1222,7 @@ fn Matrix(comptime Type: type) type {
 
                                 switch (@typeInfo(Type)) {
                                     .int => |_| {
-                                        // std.debug.print("column_selected {} row_selected {}\n", .{ column_selected, row_selected });
                                         loop1: for (0..column_selected) |c| {
-                                            //    std.debug.print("c {}\n", .{c});
                                             const value_to_check = self.content[c][row_selected];
 
                                             if (isZero(Type, value_to_check)) {
@@ -1367,11 +1325,7 @@ fn Matrix(comptime Type: type) type {
                                 }
 
                                 if (compatible_row) |c_row| {
-                                    //   std.debug.print("selected row {} with scalar {}\n", .{ c_row.idx, c_row.scalar });
-                                    //  std.debug.print("row before gauss_op_3: r_{} - {} * r_{} = {any} - {any}\n", .{ column_selected, c_row.scalar, c_row.idx, self.content[column_selected], self.content[c_row.idx] });
-
                                     self.gauss_op_3(column_selected, c_row.idx, -c_row.scalar);
-                                    //   std.debug.print("row after gauss_op_3: r_{} - {} * r_{} = {any} - {any}\n", .{ column_selected, c_row.scalar, c_row.idx, self.content[column_selected], self.content[c_row.idx] });
 
                                     { // assert that the result is as expected
                                         const result = self.content[column_selected][row_selected];
@@ -1383,15 +1337,11 @@ fn Matrix(comptime Type: type) type {
                                         }
                                     }
                                 } else {
-                                    // std.debug.print("Matrix: {f}\nat: {} {}, pOff = {}\n", .{ self, column_selected, row_selected, pivotOffset });
-
-                                    // std.debug.print("No row found to make the resulting value {} with gauss operation 3\n", .{target});
                                     if (isPivot) {
-                                        //std.debug.panic("Although the strict requirement for upper echelon form doesn't need a 1 pivot, we need it here!", .{});
+                                        // note: the strict requirement for upper echelon form doesn't need a 1 pivot, so not doing it here!
                                     } else {
-                                        // std.debug.panic("Not possible to reach 0", .{});
+                                        // note: Not possible to reach 0, therefore try again, if the gauss op 1 is done another time, maybe this row is in a better spot
                                         return SolveErrors.NeedSolveAgain;
-                                        //unreachable;
                                     }
                                 }
                             }
@@ -1409,8 +1359,6 @@ fn Matrix(comptime Type: type) type {
                 }
             }
 
-            // std.debug.print("SOLVE PART 1 finished\n", .{});
-            // std.debug.print("Matrix: {f}\n", .{self});
             std.debug.assert(self.isUpperEchelonForm());
 
             blk_done: { // part 2, try to get zeros in the upper triangle
@@ -1587,9 +1535,6 @@ fn Matrix(comptime Type: type) type {
                 }
             }
 
-            //std.debug.print("SOLVE PART 2 finished\n", .{});
-            // std.debug.print("Matrix: {f}\n", .{self});
-
             const variable_len = self.row_len - 1;
             std.debug.assert(variable_len > 0);
 
@@ -1635,7 +1580,6 @@ fn Matrix(comptime Type: type) type {
                         bound_variables += 1;
                     }
                 }
-                //   std.debug.print(" {} == {}\n", .{ bound_variables, self.content.len });
                 //NOTE: we can have fewer bound variables, as one might be free, just because it is eliminated and can be anything!
                 std.debug.assert(bound_variables <= self.content.len);
             }
@@ -1750,8 +1694,6 @@ fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allo
 
     const DFS = DfsTwo(MatrixType);
 
-    //   std.debug.print("START EQ:\n{f}\n", .{equations});
-
     var dfs: DFS = DFS.init(allocator, &equations, &solve_path, max_joltage_value);
 
     const result = try dfs.solve();
@@ -1769,15 +1711,10 @@ fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input:
 
     var sum: u64 = 0;
 
-    std.debug.print("{s}\n", .{input});
-
     for (machines.underlying.items) |machine| {
         const result = try solveForFewestJoltagePresses(MatrixType, allocator, machine);
-        std.debug.print("GOT RESULT: {}\n", .{result});
         sum += result;
     }
-
-    std.debug.print("FINAL RESULT: {}\n", .{sum});
 
     return utils.Solution{ .u64 = sum };
 }
@@ -1908,8 +1845,6 @@ test "day 10 - solve equations for minimum - test eq 0" {
     const max_joltage_value = std.mem.max(JoltageNum, machine.joltages.items);
 
     var dfs: DFS = DFS.init(alloc, &equations, &solve_path, max_joltage_value);
-
-    // std.debug.print("EQ: {f}\n", .{equations});
 
     const result = try dfs.solve();
 
