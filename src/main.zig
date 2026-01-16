@@ -20,24 +20,6 @@ fn printHelp(program: []const u8) !void {
     try stdout.print("\t--profile, -p: profile times\n", .{});
 }
 
-fn tryParsePart(str: []const u8) utils.WhichPart {
-    const result = std.fmt.parseUnsigned(u32, str, 0) catch {
-        std.debug.panic("unable to parse --part command line argument: {s}\n not a valid number\n", .{str});
-    };
-
-    switch (result) {
-        1 => {
-            return .first;
-        },
-        2 => {
-            return .second;
-        },
-        else => {
-            std.debug.panic("unable to parse --part command line argument: {s}\nnot a valid part number: {}", .{ str, result });
-        },
-    }
-}
-
 fn parseOptions(alloc: utils.Allocator) !Options {
     const args = std.process.argsAlloc(alloc) catch
         @panic("unable to parse command line args");
@@ -57,7 +39,7 @@ fn parseOptions(alloc: utils.Allocator) !Options {
             };
         } else if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
             const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
-            options.part = tryParsePart(part_str);
+            options.part = utils.day.tryParsePart(part_str);
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
             try printHelp(args[0]);
             std.process.exit(0);

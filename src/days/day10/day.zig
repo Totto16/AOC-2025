@@ -1075,11 +1075,15 @@ fn Matrix(comptime Type: type) type {
                     }
                 } else {
                     // after pivot, not that important, but still, more zeroes is better
+                    std.debug.print("pow: {} ** {} {}\n", .{ 3, i, r });
                     if (isZero(Type, r)) {
                         result += 10 * std.math.pow(u63, 3, @as(u63, @intCast(i)) + 1);
                     } else {
+                        std.debug.print("as cats: {}\n", .{@as(u63, @intCast(i))});
                         result -= 10 * std.math.pow(u63, 3, @as(u63, @intCast(i)) + 1);
                     }
+
+                    std.debug.print("AFTER {}\n", .{r});
                 }
             }
 
@@ -1735,10 +1739,12 @@ pub const day = utils.Day{
             .solution = .{ .u64 = 7 },
             .real_value = .{ .u64 = 417 },
         } },
-        .second = .{ .implemented = .{
-            .solution = .{ .u64 = 33 },
-            .real_value = null,
-        } },
+        .second = .{
+            .implemented = .{
+                .solution = .{ .u64 = 33 },
+                .real_value = null, //TODO
+            },
+        },
     },
     .inputs = .both_same,
     .root = generated.root,
@@ -1746,17 +1752,11 @@ pub const day = utils.Day{
 };
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
-    try day.run(gpa.allocator());
+    try day.runMain();
 }
 
 test "day 10" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
-    try day.@"test"(gpa.allocator());
+    try day.testMain();
 }
 
 test "day 10 - solve equations for minimum - test eq 0" {

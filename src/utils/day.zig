@@ -112,6 +112,101 @@ pub const DayOptions = struct {
     }
 };
 
+pub fn tryParsePart(str: []const u8) WhichPart {
+    const result = std.fmt.parseUnsigned(u32, str, 0) catch {
+        std.debug.panic("unable to parse --part command line argument: {s}\n not a valid number\n", .{str});
+    };
+
+    switch (result) {
+        1 => {
+            return .first;
+        },
+        2 => {
+            return .second;
+        },
+        else => {
+            std.debug.panic("unable to parse --part command line argument: {s}\nnot a valid part number: {}", .{ str, result });
+        },
+    }
+}
+
+fn printDayHelp(program: []const u8) !void {
+    var stdout_buffer: [tty.buffer_length]u8 = undefined;
+    var stdout = tty.StdoutWriter.create(&stdout_buffer);
+
+    try stdout.print("Usage: {s} [options]\n", .{program});
+    try stdout.print("\t--part=<part>, -n=<part>: specify the part to run\n", .{});
+    try stdout.print("\t--help, -h, -?: print this help\n", .{});
+    try stdout.print("\t--profile, -p: profile times\n", .{});
+}
+
+fn parseDayOptions(alloc: std.mem.Allocator) !DayOptions {
+    const args = std.process.argsAlloc(alloc) catch
+        @panic("unable to parse command line args");
+    defer std.process.argsFree(alloc, args);
+
+    var options: DayOptions = DayOptions{
+        .part = null,
+        .profile = false,
+    };
+
+    for (args[1..]) |arg| {
+        if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
+            const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
+            options.part = tryParsePart(part_str);
+        } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
+            try printDayHelp(args[0]);
+            std.process.exit(0);
+        } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
+            options.profile = true;
+        } else {
+            try printDayHelp(args[0]);
+            std.debug.panic("unrecognized command line argument: {s}", .{arg});
+        }
+    }
+
+    return options;
+}
+
+const TestDayOptions = struct { part: ?WhichPart };
+
+fn printTestHelp(program: []const u8) !void {
+    var stdout_buffer: [tty.buffer_length]u8 = undefined;
+    var stdout = tty.StdoutWriter.create(&stdout_buffer);
+
+    try stdout.print("Usage: {s} [options]\n", .{program});
+    try stdout.print("\t--part=<part>, -n=<part>: specify the part to run\n", .{});
+    try stdout.print("\t--help, -h, -?: print this help\n", .{});
+}
+
+fn parseTestOptions(alloc: std.mem.Allocator) !TestDayOptions {
+    const args = std.process.argsAlloc(alloc) catch
+        @panic("unable to parse command line args");
+    defer std.process.argsFree(alloc, args);
+
+    var options: TestDayOptions = TestDayOptions{
+        .part = null,
+        .profile = false,
+    };
+
+    for (args[1..]) |arg| {
+        if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
+            const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
+            options.part = tryParsePart(part_str);
+        } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
+            try printTestHelp(args[0]);
+            std.process.exit(0);
+        } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
+            options.profile = true;
+        } else {
+            try printTestHelp(args[0]);
+            std.debug.panic("unrecognized command line argument: {s}", .{arg});
+        }
+    }
+
+    return options;
+}
+
 pub const Day = struct {
     solver: Solver,
     solutions: BothSolutions,
@@ -282,6 +377,15 @@ pub const Day = struct {
         try tty.StdoutWriter.global().printWithDefaultColor(day_fmt ++ " Solution for part {}{s}{} is: {}{f}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Green }) ++ .{ tty.Style{ .foreground = .Cyan, .font_style = .{ .bold = true } }, part, tty.Style{ .foreground = .Green }, tty.Style{ .foreground = .Magenta, .font_style = .{ .bold = true } }, solution });
     }
 
+    pub fn runMain(self: *const Day) !void {
+        var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+        defer _ = gpa.deinit();
+
+        const options = try parseDayOptions(gpa.allocator());
+
+        try self.runAdvanced(gpa.allocator(), options, null);
+    }
+
     pub fn run(self: *const Day, allocator: std.mem.Allocator) !void {
         return self.runAdvanced(allocator, null, null);
     }
@@ -419,6 +523,15 @@ pub const Day = struct {
             defer allocator.free(file_name);
             try tty.StderrWriter.global().printWithDefaultColor(day_fmt ++ " File for example 1 not found: {s}\n", getDayFmtArgs(0, tty.Style{ .foreground = .Red }) ++ .{file_name});
         }
+    }
+
+    pub fn testMain(self: *const Day) !void {
+        var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+        defer _ = gpa.deinit();
+
+        const testOptions = try parseTestOptions(gpa.allocator());
+
+        try self.@"test"(gpa.allocator(), testOptions.part);
     }
 
     pub fn @"test"(self: *const Day, allocator: std.mem.Allocator, part: ?WhichPart) !void {

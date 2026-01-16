@@ -1,6 +1,6 @@
 const std = @import("std");
 const tty = @import("tty");
-const day = @import("day.zig");
+const day_imp = @import("day.zig");
 const stack = @import("stack.zig");
 const double_linked_list = @import("double_linked_list.zig");
 
@@ -45,6 +45,8 @@ pub const desc = std.sort.desc;
 
 pub const StdoutWriter = tty.StdoutWriter;
 pub const StderrWriter = tty.StderrWriter;
+
+pub const day = day_imp;
 
 pub const Day = day.Day;
 pub const Solver = day.Solver;
