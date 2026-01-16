@@ -186,7 +186,6 @@ fn parseTestOptions(alloc: std.mem.Allocator) !TestDayOptions {
 
     var options: TestDayOptions = TestDayOptions{
         .part = null,
-        .profile = false,
     };
 
     for (args[1..]) |arg| {
@@ -196,8 +195,6 @@ fn parseTestOptions(alloc: std.mem.Allocator) !TestDayOptions {
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
             try printTestHelp(args[0]);
             std.process.exit(0);
-        } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
-            options.profile = true;
         } else {
             try printTestHelp(args[0]);
             std.debug.panic("unrecognized command line argument: {s}", .{arg});
