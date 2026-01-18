@@ -1,0 +1,237 @@
+const std = @import("std");
+const tty = @import("tty");
+
+pub const ParserError = error{InvalidArgument};
+
+pub fn ParserResult(comptime T: type) type {
+    return union(enum) {
+        ok: T,
+        err: []const u8,
+
+        //TODO:
+        //"unable to parse --part command line argument: {s}\n {s}",
+    };
+}
+
+pub fn ParserFn(comptime T: type) type {
+    return union(enum) {
+        number: T,
+        custom: fn (str: []const u8) ParserError!T,
+        custom_advanced: fn (str: []const u8) ParserResult(T),
+    };
+}
+
+pub fn DescriptionKind(comptime T: type) type {
+    return union(enum) {
+        flag,
+        value: ParserFn(T),
+    };
+}
+
+pub fn Description(comptime T: type) type {
+    return struct {
+        name: []const u8,
+        //
+        long: []const u8,
+        short: u8,
+        //
+        description: []const u8,
+        //
+        kind: DescriptionKind(T),
+    };
+}
+
+pub const FlagDescription = Description(bool);
+
+//TODO: generic one, gets populate by init
+const GenericDescription = struct {
+    name: []const u8,
+    //
+    long: []const u8,
+    short: u8,
+    //
+    description: []const u8,
+    //
+    //TODO
+};
+
+fn SliceWrapper(comptime T: type, comptime AM: comptime_int) type {
+    return struct {
+        values: [AM]([]const T),
+        len: usize,
+
+        const Self = @This();
+
+        pub fn fromArray(array: [AM]([]const T)) Self {
+            const length = Self.sumOfSlices(array);
+
+            return .{ .values = array, .len = length };
+        }
+
+        fn sumOfSlices(value: [AM]([]const T)) usize {
+            var sum: usize = 0;
+            for (value) |v| {
+                sum += v.len;
+            }
+
+            return sum;
+        }
+
+        fn eql(self: *const Self, original: []const T) bool {
+            if (self.len != original.len) {
+                return false;
+            }
+
+            var i: usize = 0;
+            for (self.values) |value| {
+                const current_length = value.len;
+                defer i += current_length;
+
+                const arg = original[i .. i + current_length];
+
+                if (!std.mem.eql(T, arg, value)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        pub fn otherStartsWith(self: *const Self, other: []const T) bool {
+            if (other.len < self.len) {
+                return false;
+            }
+
+            return eql(other[0..self.len]);
+        }
+    };
+}
+
+pub fn Parser(comptime O: type, comptime AM: comptime_int) type {
+    return struct {
+        const Self = @This();
+
+        const Options = O;
+
+        descriptions: [AM]GenericDescription,
+
+        pub fn init(descriptions: anytype) Self {
+            // TODO: check if short and long are not duplicates
+
+            // TODO. check if name is a field of Option and
+            _ = descriptions;
+
+            var todo = [AM]GenericDescription{
+                //
+            };
+
+            return .{
+                .descriptions = &todo,
+            };
+        }
+
+        pub fn printHelp(self: *const Self, program: []const u8) !void {
+            var stdout_buffer: [tty.buffer_length]u8 = undefined;
+            var stdout = tty.StdoutWriter.create(&stdout_buffer);
+
+            try stdout.print("Usage: {s} [options]\n", .{program});
+
+            for (self.descriptions) |description| {
+                try stdout.print("\t--{s}=<{s}>, -{s}=<{s}>: {s}\n", .{ description.long, description.name, description.short, description.name, description.description });
+            }
+
+            try stdout.print("\t--help, -h, -?: print this help\n", .{});
+
+            try stdout.flush();
+        }
+
+        pub fn parse(self: *const Self, alloc: std.mem.Allocator) !Options {
+            const args = std.process.argsAlloc(alloc) catch
+                @panic("unable to parse command line args");
+            defer std.process.argsFree(alloc, args);
+
+            var options: Options = Options.default();
+
+            if (args.len == 0) {
+                return options;
+            }
+
+            const program: []const u8 = args[0];
+
+            const actualArgs = args[1..];
+
+            var i: usize = 0;
+
+            while (i < actualArgs.len) {
+                const arg = actualArgs[i];
+
+                if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
+                    try self.printHelp(program);
+                    std.process.exit(0);
+                }
+
+                {
+                    var advance: usize = 0;
+
+                    find_loop: for (self.descriptions) |description| {
+                        const shortStr = [_]u8{description.short};
+
+                        const longEq1 = SliceWrapper(u8, 2).fromArray([_]([]const u8){ "--", description.long });
+                        const shortEq1 = SliceWrapper(u8, 2).fromArray([_]([]const u8){ "-", &shortStr });
+
+                        if (longEq1.eql(arg) or shortEq1.eql(arg)) {
+                            advance = 1;
+
+                            if (!description.isFlag()) {
+                                if (i + 1 < actualArgs.len) {
+                                    advance = 2;
+
+                                    const toParse = actualArgs[i + 1];
+
+                                    const parsed = description.parse(toParse);
+
+                                    description.setField(&options, parsed);
+                                    break :find_loop;
+                                } else {
+                                    std.debug.panic("to few argument for option {s} given", .{description.name});
+                                    unreachable;
+                                }
+                            } else {
+                                self.setField(description.name, true);
+                            }
+                        }
+
+                        const longEq2 = SliceWrapper(u8, 3).fromArray([_]([]const u8){ "--", description.long, "=" });
+                        const shortEq2 = SliceWrapper.fromArray(u8, 3)([_]([]const u8){ "-", &shortStr, "=" });
+
+                        if (longEq2.otherStartsWith(arg) or shortEq2.otherStartsWith(arg)) {
+                            advance = 1;
+
+                            const isShort = arg[shortEq2.len - 1] == '=';
+                            const valueStr = if (isShort) arg[shortEq2.len..] else arg[longEq2.len..];
+
+                            if (description.isFlag()) {
+                                std.debug.panic("{s} is a flag option, specifying = is not valid", .{description.name});
+                                unreachable;
+                            }
+
+                            const parsed = description.parse(valueStr);
+
+                            description.setField(&options, parsed);
+                            break :find_loop;
+                        }
+                    }
+
+                    if (advance == 0) {
+                        try self.printHelp(program);
+                        std.debug.panic("unrecognized command line argument: {s}", .{arg});
+                        unreachable;
+                    }
+
+                    i += advance;
+                }
+                // while loop ends here
+            }
+        }
+    };
+}

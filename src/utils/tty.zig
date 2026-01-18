@@ -363,6 +363,10 @@ const TTYWriter = struct {
         const io_writer = &self.writer.interface;
         try TTYWriter.printTo(io_writer, self.is_tty, fmt, args);
     }
+
+    pub fn flush(self: *TTYWriter) !void {
+        try self.writer.interface.flush();
+    }
 };
 
 pub const GlobalWriter = struct {
@@ -397,6 +401,10 @@ pub const StderrWriter = struct {
     pub fn print(self: *StderrWriter, comptime fmt: []const u8, args: anytype) !void {
         return self.writer.print(fmt, args);
     }
+
+    pub fn flush(self: *StdoutWriter) !void {
+        try self.writer.flush();
+    }
 };
 
 var _global_stdout_buffer: [buffer_length]u8 = undefined;
@@ -418,6 +426,10 @@ pub const StdoutWriter = struct {
 
     pub fn print(self: *StdoutWriter, comptime fmt: []const u8, args: anytype) !void {
         return self.writer.print(fmt, args);
+    }
+
+    pub fn flush(self: *StdoutWriter) !void {
+        try self.writer.flush();
     }
 };
 

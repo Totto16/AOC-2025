@@ -1,5 +1,7 @@
 const std = @import("std");
 const tty = @import("tty");
+const parser = @import("parser");
+
 const terminal_progress = @import("terminal_progress");
 
 pub const Solution = union(enum) {
@@ -100,21 +102,9 @@ const FileGetResult = union(enum) {
     not_found: []const u8,
 };
 
-pub const DayOptions = struct {
-    profile: bool,
-    part: ?WhichPart,
-
-    pub fn default() DayOptions {
-        return .{
-            .profile = false,
-            .part = null,
-        };
-    }
-};
-
-pub fn tryParsePart(str: []const u8) WhichPart {
+pub fn partParser(str: []const u8) parser.ParserResult(WhichPart) {
     const result = std.fmt.parseUnsigned(u32, str, 0) catch {
-        std.debug.panic("unable to parse --part command line argument: {s}\n not a valid number\n", .{str});
+        return parser.ParserError(WhichPart){ .err = "not a valid number" };
     };
 
     switch (result) {
@@ -125,48 +115,55 @@ pub fn tryParsePart(str: []const u8) WhichPart {
             return .second;
         },
         else => {
-            std.debug.panic("unable to parse --part command line argument: {s}\nnot a valid part number: {}", .{ str, result });
+            return parser.ParserError(WhichPart){"not a valid part number"};
         },
     }
 }
 
-fn printDayHelp(program: []const u8) !void {
-    var stdout_buffer: [tty.buffer_length]u8 = undefined;
-    var stdout = tty.StdoutWriter.create(&stdout_buffer);
+pub const DayOptions = struct {
+    profile: bool,
+    part: ?WhichPart,
 
-    try stdout.print("Usage: {s} [options]\n", .{program});
-    try stdout.print("\t--part=<part>, -n=<part>: specify the part to run\n", .{});
-    try stdout.print("\t--help, -h, -?: print this help\n", .{});
-    try stdout.print("\t--profile, -p: profile times\n", .{});
-}
-
-fn parseDayOptions(alloc: std.mem.Allocator) !DayOptions {
-    const args = std.process.argsAlloc(alloc) catch
-        @panic("unable to parse command line args");
-    defer std.process.argsFree(alloc, args);
-
-    var options: DayOptions = DayOptions{
-        .part = null,
-        .profile = false,
-    };
-
-    for (args[1..]) |arg| {
-        if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
-            const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
-            options.part = tryParsePart(part_str);
-        } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-            try printDayHelp(args[0]);
-            std.process.exit(0);
-        } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
-            options.profile = true;
-        } else {
-            try printDayHelp(args[0]);
-            std.debug.panic("unrecognized command line argument: {s}", .{arg});
-        }
+    pub fn default() DayOptions {
+        return .{
+            .profile = false,
+            .part = null,
+        };
     }
 
-    return options;
-}
+    pub fn parse(allocator: std.mem.Allocator) !DayOptions {
+        const pars = parser.Parser(
+            DayOptions,
+            2,
+        ).init(.{
+            parser.Description(WhichPart){
+                .name = "part",
+                //
+                .long = "part",
+                .short = 'n',
+                //
+                .description = "specify the part to run",
+                //
+                .kind = .{
+                    .value = .{
+                        .custom_advanced = partParser,
+                    },
+                },
+            },
+
+            parser.FlagDescription{
+                .name = "profile",
+                //
+                .long = "profile",
+                .short = 'p',
+                .description = "profile times",
+                .kind = .flag,
+            },
+        });
+
+        return pars.parse(allocator);
+    }
+};
 
 const TestDayOptions = struct { part: ?WhichPart };
 
@@ -191,7 +188,7 @@ fn parseTestOptions(alloc: std.mem.Allocator) !TestDayOptions {
     for (args[1..]) |arg| {
         if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
             const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
-            options.part = tryParsePart(part_str);
+            options.part = try partParser(part_str);
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
             try printTestHelp(args[0]);
             std.process.exit(0);
@@ -378,7 +375,7 @@ pub const Day = struct {
         var gpa = std.heap.GeneralPurposeAllocator(.{}){};
         defer _ = gpa.deinit();
 
-        const options = try parseDayOptions(gpa.allocator());
+        const options = try DayOptions.parse(gpa.allocator());
 
         try self.runAdvanced(gpa.allocator(), options, null);
     }

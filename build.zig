@@ -130,6 +130,16 @@ pub fn build(b: *std.Build) !void {
 
     const utils_mod_kv = ModuleKV{ .module = utils_mod, .name = "utils" };
 
+    const parser_mod = b.createModule(.{
+        .root_source_file = b.path("src/utils/parser.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    parser_mod.addImport(tty_mod_kv.name, tty_mod_kv.module);
+
+    const parser_mod_kv = ModuleKV{ .module = parser_mod, .name = "parser" };
+
     const test_runner: std.Build.Step.Compile.TestRunner = std.Build.Step.Compile.TestRunner{ .path = b.path("src/utils/test_runner.zig"), .mode = .simple };
 
     var days: std.array_list.AlignedManaged(DayObj, null) = std.array_list.AlignedManaged(DayObj, null).init(alloc);
@@ -172,7 +182,7 @@ pub fn build(b: *std.Build) !void {
                 }),
             });
 
-            linkModules(day_exe, &[_]ModuleKV{ utils_mod_kv, generated_module_kv });
+            linkModules(day_exe, &[_]ModuleKV{ utils_mod_kv, generated_module_kv, parser_mod_kv });
 
             try days.append(DayObj{ .num = day, .module_kv = ModuleKV{ .module = day_exe.root_module, .name = dayString } });
 
@@ -231,7 +241,7 @@ pub fn build(b: *std.Build) !void {
         const test_utils = b.step("test_utils", "Run tests in utils.zig");
         const test_cmd_utils = b.addTest(.{ .root_module = utils_mod, .test_runner = test_runner });
 
-        linkModules(test_cmd_utils, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv });
+        linkModules(test_cmd_utils, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, parser_mod_kv });
 
         const run_test_utils = b.addRunArtifact(test_cmd_utils);
         test_utils.dependOn(&run_test_utils.step);

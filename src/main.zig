@@ -25,31 +25,32 @@ fn parseOptions(alloc: utils.Allocator) !Options {
         @panic("unable to parse command line args");
     defer std.process.argsFree(alloc, args);
 
-    var options: Options = Options{
+    const options: Options = Options{
         .day = null,
         .part = null,
         .profile = false,
     };
+    //TODO
 
-    for (args[1..]) |arg| {
-        if (std.mem.startsWith(u8, arg, "--day=") or std.mem.startsWith(u8, arg, "-d=")) {
-            const day_str = if (arg["-d=".len - 1] == '=') arg["-d=".len..] else arg["--day=".len..];
-            options.day = std.fmt.parseUnsigned(u32, day_str, 0) catch {
-                std.debug.panic("unable to parse --day command line argument: {s}", .{day_str});
-            };
-        } else if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
-            const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
-            options.part = utils.day.tryParsePart(part_str);
-        } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-            try printHelp(args[0]);
-            std.process.exit(0);
-        } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
-            options.profile = true;
-        } else {
-            try printHelp(args[0]);
-            std.debug.panic("unrecognized command line argument: {s}", .{arg});
-        }
-    }
+    // for (args[1..]) |arg| {
+    //     if (std.mem.startsWith(u8, arg, "--day=") or std.mem.startsWith(u8, arg, "-d=")) {
+    //         const day_str = if (arg["-d=".len - 1] == '=') arg["-d=".len..] else arg["--day=".len..];
+    //         options.day = std.fmt.parseUnsigned(u32, day_str, 0) catch {
+    //             std.debug.panic("unable to parse --day command line argument: {s}", .{day_str});
+    //         };
+    //     } else if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
+    //         const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
+    //         options.part = try utils.day.partParser(part_str);
+    //     } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
+    //         try printHelp(args[0]);
+    //         std.process.exit(0);
+    //     } else if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
+    //         options.profile = true;
+    //     } else {
+    //         try printHelp(args[0]);
+    //         std.debug.panic("unrecognized command line argument: {s}", .{arg});
+    //     }
+    // }
 
     return options;
 }
