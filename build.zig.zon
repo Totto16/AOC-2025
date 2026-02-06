@@ -11,6 +11,10 @@
             .url = "https://github.com/Totto16/terminal_progress/releases/download/zig-v0.0.2/terminal_progress-zig-v0.0.2.tar.gz",
             .hash = "terminal_progress-0.0.2-lq4vE5NDAABqQ4-oV_Vp_6SIbUDRLHKH4zaZ-fv0fGmI",
         },
+        .ziglangSet = .{
+            .url = "git+https://github.com/deckarep/ziglang-set.git#d63232266deb61c334da8f198e32a3fb51012650",
+            .hash = "ziglangSet-0.0.1-VUjv0hoUAgAxi3Zu4l_6QRnST7KqzKJW9n0FV1WKfweT",
+        },
     },
     .paths = .{ "build.zig.zon", "build.zig" },
     .fingerprint = 0xc4537dba87364766,

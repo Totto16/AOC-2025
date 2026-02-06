@@ -3,6 +3,7 @@ const tty = @import("tty");
 const day_imp = @import("day.zig");
 const stack = @import("stack.zig");
 const double_linked_list = @import("double_linked_list.zig");
+const set = @import("set");
 
 // Add utility functions here
 
@@ -60,6 +61,8 @@ pub const WhichPart = day.WhichPart;
 pub const StackManaged = stack.StackManaged;
 
 pub const DoublyLinkedListManaged = double_linked_list.DoublyLinkedListManaged;
+
+pub const Set = set.SetManaged;
 
 pub fn sum(comptime T: type, values: []const T) T {
     var result: T = 0;

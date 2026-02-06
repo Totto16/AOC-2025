@@ -104,18 +104,18 @@ const FileGetResult = union(enum) {
 
 pub fn partParser(str: []const u8) parser.ParserResult(WhichPart) {
     const result = std.fmt.parseUnsigned(u32, str, 0) catch {
-        return parser.ParserError(WhichPart){ .err = "not a valid number" };
+        return parser.ParserResult(WhichPart){ .err = "not a valid number" };
     };
 
     switch (result) {
         1 => {
-            return .first;
+            return parser.ParserResult(WhichPart){ .ok = .first };
         },
         2 => {
-            return .second;
+            return parser.ParserResult(WhichPart){ .ok = .second };
         },
         else => {
-            return parser.ParserError(WhichPart){"not a valid part number"};
+            return parser.ParserResult(WhichPart){ .err = "not a valid part number" };
         },
     }
 }
