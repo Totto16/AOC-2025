@@ -134,7 +134,6 @@ pub const DayOptions = struct {
     pub fn parse(allocator: std.mem.Allocator) !DayOptions {
         const pars = parser.Parser(
             DayOptions,
-            2,
         ).init(.{
             parser.Description(WhichPart){
                 .name = "part",
