@@ -164,41 +164,38 @@ pub const DayOptions = struct {
     }
 };
 
-const TestDayOptions = struct { part: ?WhichPart };
+const TestDayOptions = struct {
+    part: ?WhichPart,
 
-fn printTestHelp(program: []const u8) !void {
-    var stdout_buffer: [tty.buffer_length]u8 = undefined;
-    var stdout = tty.StdoutWriter.create(&stdout_buffer);
-
-    try stdout.print("Usage: {s} [options]\n", .{program});
-    try stdout.print("\t--part=<part>, -n=<part>: specify the part to run\n", .{});
-    try stdout.print("\t--help, -h, -?: print this help\n", .{});
-}
-
-fn parseTestOptions(alloc: std.mem.Allocator) !TestDayOptions {
-    const args = std.process.argsAlloc(alloc) catch
-        @panic("unable to parse command line args");
-    defer std.process.argsFree(alloc, args);
-
-    var options: TestDayOptions = TestDayOptions{
-        .part = null,
-    };
-
-    for (args[1..]) |arg| {
-        if (std.mem.startsWith(u8, arg, "--part=") or std.mem.startsWith(u8, arg, "-n=")) {
-            const part_str = if (arg["-n=".len - 1] == '=') arg["-n=".len..] else arg["--part=".len..];
-            options.part = try partParser(part_str);
-        } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-            try printTestHelp(args[0]);
-            std.process.exit(0);
-        } else {
-            try printTestHelp(args[0]);
-            std.debug.panic("unrecognized command line argument: {s}", .{arg});
-        }
+    pub fn default() TestDayOptions {
+        return .{
+            .part = null,
+        };
     }
 
-    return options;
-}
+    pub fn parse(allocator: std.mem.Allocator) !TestDayOptions {
+        const pars = parser.Parser(
+            TestDayOptions,
+        ).init(.{
+            parser.Description(WhichPart){
+                .name = "part",
+                //
+                .long = "part",
+                .short = 'n',
+                //
+                .description = "specify the part to run",
+                //
+                .kind = .{
+                    .value = .{
+                        .custom_advanced = partParser,
+                    },
+                },
+            },
+        });
+
+        return pars.parse(allocator);
+    }
+};
 
 pub const Day = struct {
     solver: Solver,
@@ -522,7 +519,7 @@ pub const Day = struct {
         var gpa = std.heap.GeneralPurposeAllocator(.{}){};
         defer _ = gpa.deinit();
 
-        const testOptions = try parseTestOptions(gpa.allocator());
+        const testOptions = try TestDayOptions.parse(gpa.allocator());
 
         try self.@"test"(gpa.allocator(), testOptions.part);
     }

@@ -86,7 +86,8 @@ pub fn GenericDescription(comptime O: type) type {
             switch (parsed) {
                 .ok => {},
                 .err => |err| {
-                    std.debug.panic("parse error: {s}", .{err});
+                    std.debug.print("parse error: value '{s}' -> {s}", .{ value, err });
+                    std.process.exit(1);
                 },
             }
         }
@@ -529,8 +530,8 @@ pub fn Parser(comptime O: type) type {
 
                     if (advance == 0) {
                         try self.printHelp(program);
-                        std.debug.panic("unrecognized command line argument: {s}", .{arg});
-                        unreachable;
+                        std.debug.print("unrecognized command line argument: {s}", .{arg});
+                        std.process.exit(1);
                     }
 
                     i += advance;

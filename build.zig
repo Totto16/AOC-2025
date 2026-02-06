@@ -207,7 +207,7 @@ pub fn build(b: *std.Build) !void {
                 .optimize = optimize,
             }), .test_runner = test_runner });
 
-            linkModules(build_test, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv });
+            linkModules(build_test, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv, parser_mod_kv });
 
             const run_test = b.addRunArtifact(build_test);
 
@@ -254,7 +254,7 @@ pub fn build(b: *std.Build) !void {
         const test_utils = b.step("test_utils", "Run tests in utils.zig");
         const test_cmd_utils = b.addTest(.{ .root_module = utils_mod, .test_runner = test_runner });
 
-        linkModules(test_cmd_utils, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, parser_mod_kv });
+        linkModules(test_cmd_utils, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, parser_mod_kv, parser_mod_kv });
 
         const run_test_utils = b.addRunArtifact(test_cmd_utils);
         test_utils.dependOn(&run_test_utils.step);
@@ -267,7 +267,7 @@ pub fn build(b: *std.Build) !void {
         const test_tty = b.step("test_tty", "Run tests in tty.zig");
         const test_cmd_tty = b.addTest(.{ .root_module = tty_mod, .test_runner = test_runner });
 
-        linkModules(test_cmd_tty, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv });
+        linkModules(test_cmd_tty, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, parser_mod_kv });
 
         const run_test_tty = b.addRunArtifact(test_cmd_tty);
         test_tty.dependOn(&run_test_tty.step);
@@ -331,7 +331,7 @@ pub fn build(b: *std.Build) !void {
             }),
         });
 
-        linkModules(main_exe, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv });
+        linkModules(main_exe, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv, parser_mod_kv });
 
         const install_main = b.addInstallArtifact(main_exe, .{});
 
@@ -341,7 +341,7 @@ pub fn build(b: *std.Build) !void {
             .optimize = optimize,
         }), .test_runner = test_runner });
 
-        linkModules(build_test, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv });
+        linkModules(build_test, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv, parser_mod_kv });
 
         const run_test = b.addRunArtifact(build_test);
 
@@ -427,6 +427,7 @@ pub fn build(b: *std.Build) !void {
 
         generated_module.addImport(tty_mod_kv.name, tty_mod_kv.module);
         generated_module.addImport(terminal_progress_kv.name, terminal_progress_kv.module);
+        generated_module.addImport(parser_mod_kv.name, parser_mod_kv.module);
 
         const tests_of_days = b.addTest(.{
             .name = "tests",
