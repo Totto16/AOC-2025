@@ -15,6 +15,14 @@ pub fn ParserResult(comptime T: type) type {
     };
 }
 
+pub const ParserResultGeneric = union(enum) {
+    ok,
+    err: []const u8,
+
+    //TODO:
+    //"unable to parse --part command line argument: {s}\n {s}",
+};
+
 pub fn ParserFn(comptime T: type) type {
     return union(enum) {
         number: T,
@@ -23,8 +31,8 @@ pub fn ParserFn(comptime T: type) type {
     };
 }
 
-pub fn MappedParserFn(comptime InnerType: type) type {
-    return fn (str: []const u8) ParserResult(InnerType);
+pub fn ParserAndAssignFn(comptime O: type) type {
+    return fn (object: *O, str: []const u8) ParserResultGeneric;
 }
 
 pub fn DescriptionKind(comptime T: type) type {
@@ -49,11 +57,16 @@ pub fn Description(comptime T: type) type {
 
 pub const FlagDescription = Description(bool);
 
-pub fn GenericDescription(comptime InnerType: type) type {
+const DescriptionFlag = union(enum) {
+    flag,
+    value: type,
+};
+
+pub fn GenericDescription(comptime O: type) type {
     return struct {
         const Self = @This();
 
-        type: InnerType,
+        type: DescriptionFlag,
         //
         name: []const u8,
         //
@@ -62,14 +75,20 @@ pub fn GenericDescription(comptime InnerType: type) type {
         //
         description: []const u8,
         //
-        parse_and_assign_fn: MappedParserFn(InnerType),
+        parse_and_assign_fn: ParserAndAssignFn(O),
 
         pub fn isFlag(self: *const Self) bool {
-            return self.type == bool;
+            return self.type == .flag;
         }
 
-        pub fn parse(self: *const Self, str: []const u8) ParserResult(InnerType) {
-            return self.parse_fn(str);
+        pub fn parse(self: *const Self, options: *O, value: []const u8) void {
+            const parsed = self.parse_and_assign_fn(options, value);
+            switch (parsed) {
+                .ok => {},
+                .err => |err| {
+                    std.debug.panic("parse error: {s}", .{err});
+                },
+            }
         }
     };
 }
@@ -121,7 +140,7 @@ fn SliceWrapper(comptime T: type, comptime AM: comptime_int) type {
                 return false;
             }
 
-            return eql(other[0..self.len]);
+            return eql(self, other[0..self.len]);
         }
     };
 }
@@ -161,11 +180,11 @@ fn bool_invert(value: bool) bool {
 }
 
 fn parse_boolean(str: []const u8) ?bool {
-    if (std.mem.eql(str, "true") or std.mem.eql(str, "1") or std.mem.eql(str, "yes")) {
+    if (std.mem.eql(u8, str, "true") or std.mem.eql(u8, str, "1") or std.mem.eql(u8, str, "yes")) {
         return true;
     }
 
-    if (std.mem.eql(str, "false") or std.mem.eql(str, "0") or std.mem.eql(str, "no")) {
+    if (std.mem.eql(u8, str, "false") or std.mem.eql(u8, str, "0") or std.mem.eql(u8, str, "no")) {
         return false;
     }
 
@@ -190,25 +209,27 @@ fn parse_number(comptime T: type, str: []const u8) ParserResult(T) {
 fn GetValueType(comptime object: anytype) type {
     const typ = @TypeOf(object);
 
-    return switch (@typeInfo(typ)) {
+    const b_type: std.builtin.Type = @typeInfo(typ);
+
+    return switch (b_type) {
         .optional => |info| info.child,
         else => typ,
     };
 }
 
-fn GenericDescriptions(comptime T: type) type {
-    const info = @typeInfo(T);
+fn GenericDescriptions(comptime O: type) type {
+    const info = @typeInfo(O);
 
     switch (info) {
         .@"struct" => |str| {
             if (str.is_tuple) {
-                @compileError("tuple not valid, found: " ++ @typeName(T));
+                @compileError("tuple not valid, found: " ++ @typeName(O));
             }
 
             comptime var fields: [str.fields.len]std.builtin.Type.StructField = undefined;
 
             inline for (str.fields, 0..) |field, i| {
-                const new_type: type = GenericDescription(GetValueType(field.type));
+                const new_type: type = GenericDescription(O);
 
                 fields[i] = .{
                     .name = field.name,
@@ -228,7 +249,7 @@ fn GenericDescriptions(comptime T: type) type {
                 },
             });
         },
-        else => @compileError("Expected struct, found '" ++ @typeName(T) ++ "'"),
+        else => @compileError("Expected struct, found '" ++ @typeName(O) ++ "'"),
     }
 }
 
@@ -307,46 +328,57 @@ pub fn Parser(comptime O: type) type {
                 //     std.debug.panic("OOM", .{});
                 // };
 
-                const InnerType: type = GetValueType(field_info.type);
+                const CondStruct = struct {
+                    parse_and_assign: ParserAndAssignFn(O),
+                    desc_type: DescriptionFlag,
+                };
 
-                const parse_fn: MappedParserFn(InnerType) = blk: {
+                const conditional_value: CondStruct = blk: {
                     switch (desc.kind) {
                         .flag => {
 
                             //TODO: assert that O[name] is a bool
 
-                            const parse_fn: MappedParserFn(InnerType) = struct {
-                                fn parse_fn(str: []const u8) ParserResult(InnerType) {
+                            const parse_and_assign: ParserAndAssignFn(O) = struct {
+                                fn parse_and_assign(object: *O, str: []const u8) ParserResultGeneric {
                                     const value: bool = bool_blk: {
                                         if (str.len == 0) {
-                                            break :bool_blk true;
+                                            break :bool_blk bool_invert(@field(object, desc.name));
                                         }
                                         const bool_from_flag = parse_boolean(str);
 
-                                        if (bool_from_flag == null) {
-                                            return ParserResult(InnerType){ .err = "TODO: better error" };
+                                        if (bool_from_flag) |bool_v| {
+                                            break :bool_blk bool_v;
                                         }
 
-                                        break :bool_blk bool_from_flag;
+                                        return ParserResultGeneric{ .err = "TODO: better error" };
                                     };
-                                    return ParserResult(InnerType){ .ok = value };
-                                }
-                            }.parse_fn;
 
-                            break :blk parse_fn;
+                                    @field(object, desc.name) = value;
+
+                                    return ParserResultGeneric.ok;
+                                }
+                            }.parse_and_assign;
+
+                            break :blk CondStruct{
+                                .parse_and_assign = parse_and_assign,
+                                .desc_type = .flag,
+                            };
                         },
                         .value => |val| {
 
                             //TODO: assert that O[name] is the correct type
 
-                            const parse_fn: MappedParserFn(InnerType) = struct {
-                                fn parse_fn(str: []const u8) ParserResult(InnerType) {
-                                    const value: InnerType = value_blk: {
+                            const ValueType: type = GetValueType(@field(@as(O, undefined), desc.name));
+
+                            const parse_and_assign: ParserAndAssignFn(O) = struct {
+                                fn parse_and_assign(object: *O, str: []const u8) ParserResultGeneric {
+                                    const value: ValueType = value_blk: {
                                         if (str.len == 0) {
-                                            return ParserResult(InnerType){ .err = "TODO: missing value, better error" };
+                                            return ParserResultGeneric{ .err = "TODO: missing value, better error" };
                                         }
 
-                                        const result: ParserResult(InnerType) = switch (val) {
+                                        const result: ParserResult(ValueType) = switch (val) {
                                             .number => |number_type| parse_number(number_type)(str),
                                             .custom => |custom_fn| custom_fn(str),
                                             .custom_advanced => |adv_fn| adv_fn(str),
@@ -355,26 +387,36 @@ pub fn Parser(comptime O: type) type {
                                         break :value_blk switch (result) {
                                             .ok => |val1| val1,
                                             .err => |err| {
-                                                return ParserResult(InnerType){ .err = err };
+                                                return ParserResultGeneric{ .err = err };
                                             },
                                         };
                                     };
-                                    return ParserResult(InnerType){ .ok = value };
-                                }
-                            }.parse_fn;
 
-                            break :blk parse_fn;
+                                    @field(object, desc.name) = value;
+
+                                    return ParserResultGeneric.ok;
+                                }
+                            }.parse_and_assign;
+
+                            const desc_type: DescriptionFlag = .{
+                                .value = ValueType,
+                            };
+
+                            break :blk CondStruct{
+                                .parse_and_assign = parse_and_assign,
+                                .desc_type = desc_type,
+                            };
                         },
                     }
                 };
 
-                @field(descriptions_object, desc.name) = GenericDescription(InnerType){
-                    .type = InnerType,
+                @field(descriptions_object, desc.name) = GenericDescription(O){
+                    .type = conditional_value.desc_type,
                     .description = desc.description,
                     .long = desc.long,
                     .name = desc.name,
                     .short = desc.short,
-                    .parse_fn = parse_fn,
+                    .parse_and_assign_fn = conditional_value.parse_and_assign,
                 };
             }
 
@@ -453,21 +495,20 @@ pub fn Parser(comptime O: type) type {
 
                                     const toParse = actualArgs[i + 1];
 
-                                    const parsed = description.parse(toParse);
+                                    description.parse(&options, toParse);
 
-                                    @field(options, description.name) = parsed;
                                     break :find_loop;
                                 } else {
                                     std.debug.panic("to few argument for option {s} given", .{description.name});
                                     unreachable;
                                 }
                             } else {
-                                @field(options, description.name) = true;
+                                description.parse(&options, "");
                             }
                         }
 
                         const longEq2 = SliceWrapper(u8, 3).fromArray([_]([]const u8){ "--", description.long, "=" });
-                        const shortEq2 = SliceWrapper.fromArray(u8, 3)([_]([]const u8){ "-", &shortStr, "=" });
+                        const shortEq2 = SliceWrapper(u8, 3).fromArray([_]([]const u8){ "-", &shortStr, "=" });
 
                         if (longEq2.otherStartsWith(arg) or shortEq2.otherStartsWith(arg)) {
                             advance = 1;
@@ -480,9 +521,8 @@ pub fn Parser(comptime O: type) type {
                                 unreachable;
                             }
 
-                            const parsed = description.parse(valueStr);
+                            description.parse(&options, valueStr);
 
-                            description.setField(&options, parsed);
                             break :find_loop;
                         }
                     }
@@ -497,6 +537,8 @@ pub fn Parser(comptime O: type) type {
                 }
                 // while loop ends here
             }
+
+            return options;
         }
     };
 }
