@@ -385,10 +385,13 @@ var _io_threaded: std.Io.Threaded = .init_single_threaded;
 const _default_io = _io_threaded.io();
 
 var _global_stderr_buffer: [buffer_length]u8 = undefined;
-var _global_stderr_writer_impl: TTYWriter = TTYWriter{ .writer = std.Io.File.stderr().writer(
-    _default_io,
-    &_global_stderr_buffer,
-), .is_tty = true };
+var _global_stderr_writer_impl: TTYWriter = TTYWriter{
+    .writer = std.Io.File.stderr().writer(
+        _default_io,
+        &_global_stderr_buffer,
+    ),
+    .is_tty = true,
+};
 var _global_stderr_writer: GlobalWriter = GlobalWriter{ .writer = &_global_stderr_writer_impl };
 
 pub const StderrWriter = struct {
@@ -414,7 +417,13 @@ pub const StderrWriter = struct {
 };
 
 var _global_stdout_buffer: [buffer_length]u8 = undefined;
-var _global_stdout_writer_impl: TTYWriter = TTYWriter{ .writer = std.fs.File.stdout().writer(&_global_stdout_buffer), .is_tty = true };
+var _global_stdout_writer_impl: TTYWriter = TTYWriter{
+    .writer = std.Io.File.stdout().writer(
+        _default_io,
+        &_global_stdout_buffer,
+    ),
+    .is_tty = true,
+};
 var _global_stdout_writer: GlobalWriter = GlobalWriter{ .writer = &_global_stdout_writer_impl };
 
 pub const StdoutWriter = struct {

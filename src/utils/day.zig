@@ -233,11 +233,11 @@ pub const Day = struct {
 
     fn readFileAbs(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
         var opened_file = try std.Io.Dir.openFileAbsolute(io, path, .{ .mode = .read_only });
-        defer opened_file.close();
+        defer opened_file.close(io);
 
         var buf: [4096]u8 = undefined;
 
-        var file_reader = opened_file.reader(&buf);
+        var file_reader = opened_file.reader(io, &buf);
         const reader = &file_reader.interface;
 
         return try reader.allocRemaining(allocator, .unlimited);
@@ -315,8 +315,8 @@ pub const Day = struct {
         }
     }
 
-    fn getNormalFile(self: *const Day, allocator: std.mem.Allocator, which: WhichPart) !FileGetResult {
-        return self.getFile(allocator, .FileTypeNormal, which);
+    fn getNormalFile(self: *const Day, io: std.Io, allocator: std.mem.Allocator, which: WhichPart) !FileGetResult {
+        return self.getFile(io, allocator, .FileTypeNormal, which);
     }
 
     fn getExampleFile(self: *const Day, io: std.Io, allocator: std.mem.Allocator, which: WhichPart) !FileGetResult {
@@ -385,7 +385,7 @@ pub const Day = struct {
 
         var stdout_buffer: [terminal_progress.buffer_length]u8 = undefined;
 
-        var progress_manager = terminal_progress.ProgressManager.init(&stdout_buffer, 1);
+        var progress_manager = terminal_progress.ProgressManager.init(io, &stdout_buffer, 1);
 
         try progress_manager.start();
 
@@ -412,13 +412,13 @@ pub const Day = struct {
         var sub_node: terminal_progress.ProgressNode = progress_sub_manager.start(0);
 
         {
-            const file_1 = try self.getNormalFile(allocator, .first);
+            const file_1 = try self.getNormalFile(io, allocator, .first);
 
             switch (file_1) {
                 .found => |input_1| {
                     defer allocator.free(input_1);
 
-                    tracker.startTiming();
+                    tracker.startTiming(io);
                     try sub_node.addItems(1);
 
                     if (options.part != WhichPart.second) {
@@ -427,7 +427,7 @@ pub const Day = struct {
                             return;
                         };
 
-                        const tracker_result = tracker.endTiming();
+                        const tracker_result = tracker.endTiming(io);
                         if (options.profile) {
                             try tracker_result.display();
                         }
@@ -446,13 +446,13 @@ pub const Day = struct {
         }
 
         {
-            const file_2 = try self.getNormalFile(allocator, .second);
+            const file_2 = try self.getNormalFile(io, allocator, .second);
 
             switch (file_2) {
                 .found => |input_2| {
                     defer allocator.free(input_2);
 
-                    tracker.startTiming();
+                    tracker.startTiming(io);
                     try sub_node.addItems(1);
 
                     if (options.part != WhichPart.first) {
@@ -461,7 +461,7 @@ pub const Day = struct {
                             return;
                         };
 
-                        const tracker_result = tracker.endTiming();
+                        const tracker_result = tracker.endTiming(io);
                         if (options.profile) {
                             try tracker_result.display();
                         }
@@ -562,7 +562,7 @@ pub const Day = struct {
             const solutions_2m = Day.getSolutions(self.solutions.second);
 
             if (solutions_2m) |solutions_2| {
-                const file_2 = try self.getExampleFile(allocator, .second);
+                const file_2 = try self.getExampleFile(io, allocator, .second);
                 switch (file_2) {
                     .found => |input_2| {
                         defer allocator.free(input_2);
@@ -598,7 +598,7 @@ pub const Day = struct {
 
             if (solutions_1m) |solutions_1| {
                 if (solutions_1.real_value) |real_sol| {
-                    const file_1 = try self.getNormalFile(allocator, .first);
+                    const file_1 = try self.getNormalFile(io, allocator, .first);
                     switch (file_1) {
                         .found => |input_1| {
                             defer allocator.free(input_1);
@@ -633,7 +633,7 @@ pub const Day = struct {
 
             if (solutions_2m) |solutions_2| {
                 if (solutions_2.real_value) |real_sol| {
-                    const file_2 = try self.getNormalFile(allocator, .second);
+                    const file_2 = try self.getNormalFile(io, allocator, .second);
                     switch (file_2) {
                         .found => |input_2| {
                             defer allocator.free(input_2);
@@ -675,12 +675,10 @@ const Tracker = struct {
     const NS = u95;
 
     fn init(io: std.Io) Tracker {
-        const clocks = [_]std.io.Clock{ std.io.Clock.awake, std.io.Clock.real };
+        const clocks = [_]std.Io.Clock{ std.Io.Clock.awake, std.Io.Clock.real };
 
         for (clocks) |clock| {
-            const start = std.Io.Timestamp.now(io, clock) catch {
-                @panic("failed to start timer");
-            };
+            const start = std.Io.Timestamp.now(io, clock);
 
             return .{
                 .start = start,
@@ -724,7 +722,7 @@ const Tracker = struct {
             @panic("duration negative");
         }
 
-        return std.math.cast(NS, ns);
+        return std.math.cast(NS, ns) orelse @panic("duration negative");
     }
 
     fn endTiming(self: *Tracker, io: std.Io) TestInfo {
