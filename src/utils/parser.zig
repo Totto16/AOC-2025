@@ -31,8 +31,8 @@ pub fn ParserFn(comptime T: type) type {
     };
 }
 
-pub fn ParserAndAssignFn(comptime O: type) type {
-    return fn (object: *O, str: []const u8) ParserResultGeneric;
+pub fn ParserAndAssignFn(O: type) type {
+    return *const fn (object: *O, str: []const u8) ParserResultGeneric;
 }
 
 pub fn DescriptionKind(comptime T: type) type {
@@ -59,7 +59,7 @@ pub const FlagDescription = Description(bool);
 
 const DescriptionFlag = union(enum) {
     flag,
-    value: type,
+    value: []const u8,
 };
 
 pub fn GenericDescription(comptime O: type) type {
@@ -81,12 +81,19 @@ pub fn GenericDescription(comptime O: type) type {
             return self.type == .flag;
         }
 
+        pub fn typeName(self: *const Self) []const u8 {
+            return switch (self.type) {
+                .flag => "bool",
+                .value => |name| name,
+            };
+        }
+
         pub fn parse(self: *const Self, options: *O, value: []const u8) void {
             const parsed = self.parse_and_assign_fn(options, value);
             switch (parsed) {
                 .ok => {},
                 .err => |err| {
-                    std.debug.print("parse error: value '{s}' -> {s}", .{ value, err });
+                    std.debug.print("parse error: value '{s}' -> {s}\n", .{ value, err });
                     std.process.exit(1);
                 },
             }
@@ -262,7 +269,9 @@ pub fn Parser(comptime O: type) type {
 
         const Options = O;
 
-        descriptions: GenericDescriptions(O),
+        const Descriptions = GenericDescriptions(O);
+
+        descriptions: Descriptions,
 
         pub fn init(descriptions: anytype) Self {
             const DescriptionsType = @TypeOf(descriptions);
@@ -273,7 +282,7 @@ pub fn Parser(comptime O: type) type {
 
             const fields_info = descriptions_type_info.@"struct".fields;
 
-            var descriptions_object: GenericDescriptions(O) = undefined;
+            var descriptions_object: Descriptions = undefined;
 
             inline for (fields_info) |field_info| {
                 const desc = @field(descriptions, field_info.name);
@@ -391,7 +400,7 @@ pub fn Parser(comptime O: type) type {
                             }.parse_and_assign;
 
                             const desc_type: DescriptionFlag = .{
-                                .value = ValueType,
+                                .value = @typeName(ValueType),
                             };
 
                             break :blk CondStruct{
@@ -427,12 +436,16 @@ pub fn Parser(comptime O: type) type {
 
             try stdout.print("Usage: {s} [options]\n", .{program});
 
-            const fields_info = @typeInfo(GenericDescriptions(O)).@"struct".fields;
+            const fields_info = @typeInfo(Descriptions).@"struct".fields;
 
             inline for (fields_info) |field_info| {
                 const description = @field(self.descriptions, field_info.name);
 
-                try stdout.print("\t--{s}=<{s}>, -{c}=<{s}>: {s}\n", .{ description.long, description.name, description.short, description.name, description.description });
+                if (description.isFlag()) {
+                    try stdout.print("\t--{s}, -{c}: {s} (flag)\n", .{ description.long, description.short, description.description });
+                } else {
+                    try stdout.print("\t--{s}=<{s}>, -{c}=<{s}>: {s} (type: {s})\n", .{ description.long, description.name, description.short, description.name, description.description, description.typeName() });
+                }
             }
 
             try stdout.print("\t--help, -h, -?: print this help\n", .{});
@@ -449,7 +462,7 @@ pub fn Parser(comptime O: type) type {
 
             const program = args_iter.next() orelse @panic("missing program name (argv[0]) which is always present");
 
-            const fields_info = @typeInfo(GenericDescriptions(O)).@"struct".fields;
+            const fields_info = @typeInfo(Descriptions).@"struct".fields;
 
             while (args_iter.next()) |arg| {
                 if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
@@ -479,8 +492,8 @@ pub fn Parser(comptime O: type) type {
 
                                     break :find_loop;
                                 } else {
-                                    std.debug.panic("to few argument for option {s} given", .{description.name});
-                                    unreachable;
+                                    std.debug.print("to few argument for option {s} given\n", .{description.name});
+                                    std.process.exit(1);
                                 }
                             } else {
                                 description.parse(&options, "");
@@ -497,8 +510,8 @@ pub fn Parser(comptime O: type) type {
                             const valueStr = if (isShort) arg[shortEq2.len..] else arg[longEq2.len..];
 
                             if (description.isFlag()) {
-                                std.debug.panic("{s} is a flag option, specifying = is not valid", .{description.name});
-                                unreachable;
+                                std.debug.print("{s} is a flag option, specifying = is not valid\n", .{description.name});
+                                std.process.exit(1);
                             }
 
                             description.parse(&options, valueStr);
@@ -508,8 +521,8 @@ pub fn Parser(comptime O: type) type {
                     }
 
                     if (advance == 0) {
-                        try self.printHelp(program);
-                        std.debug.print("unrecognized command line argument: {s}", .{arg});
+                        try self.printHelp(io, program);
+                        std.debug.print("unrecognized command line argument: {s}\n", .{arg});
                         std.process.exit(1);
                     }
                 }

@@ -155,7 +155,7 @@ pub const DayOptions = struct {
                 //
                 .long = "profile",
                 .short = 'p',
-                .description = "profile times",
+                .description = "profile the time",
                 .kind = .flag,
             },
         });
