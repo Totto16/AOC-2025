@@ -227,26 +227,29 @@ fn GenericDescriptions(comptime O: type) type {
                 @compileError("tuple not valid, found: " ++ @typeName(O));
             }
 
-            comptime var fields: [str.fields.len]std.builtin.Type.StructField = undefined;
+            comptime var field_names: [str.fields.len]([]const u8) = undefined;
+            comptime var field_types: [str.fields.len]type = undefined;
+            comptime var field_attrs: [str.fields.len]std.builtin.Type.StructField.Attributes = undefined;
 
             inline for (str.fields, 0..) |field, i| {
                 const new_type: type = GenericDescription(O);
 
-                fields[i] = .{
-                    .name = field.name,
-                    .type = new_type,
-                    .default_value_ptr = null,
-                    .is_comptime = false,
-                    .alignment = @alignOf(new_type),
+                field_names[i] = field.name;
+
+                field_types[i] = new_type;
+
+                field_attrs[i] = .{
+                    .@"align" = @alignOf(new_type),
+                    .@"comptime" = false,
                 };
             }
 
             return @Struct(
                 .auto,
                 null,
-                &fields,
-                &.{},
-                false,
+                &field_names,
+                &field_types,
+                &field_attrs,
             );
         },
         else => @compileError("Expected struct, found '" ++ @typeName(O) ++ "'"),
