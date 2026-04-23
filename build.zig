@@ -11,8 +11,8 @@ fn linkModules(obj: *CompileStep, modules: []const ModuleKV) void {
     }
 }
 
-fn getFileRoot(alloc: std.mem.Allocator, file: []const u8) !([]const u8) {
-    const cwd = try std.fs.cwd().realpathAlloc(alloc, ".");
+fn getFileRoot(alloc: std.mem.Allocator, io: std.Io, file: []const u8) !([]const u8) {
+    const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", alloc);
     defer alloc.free(cwd);
 
     const abs_file = try std.fs.path.join(alloc, &[_][]const u8{ cwd, file });
@@ -27,26 +27,26 @@ fn getFileRoot(alloc: std.mem.Allocator, file: []const u8) !([]const u8) {
     return alloc.dupe(u8, dirname.?);
 }
 
-fn fileIsPresent(alloc: std.mem.Allocator, file: []const u8) !bool {
-    const cwd = try std.fs.cwd().realpathAlloc(alloc, ".");
+fn fileIsPresent(alloc: std.mem.Allocator, io: std.Io, file: []const u8) !bool {
+    const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", alloc);
     defer alloc.free(cwd);
 
     const abs_file = try std.fs.path.join(alloc, &[_][]const u8{ cwd, file });
     defer alloc.free(abs_file);
 
-    const opened_file = std.fs.openFileAbsolute(abs_file, .{ .mode = .read_only }) catch |err| {
+    const opened_file = std.Io.Dir.openFileAbsolute(io, abs_file, .{ .mode = .read_only }) catch |err| {
         if (err == error.FileNotFound) {
             return false;
         }
         return err;
     };
 
-    opened_file.close();
+    opened_file.close(io);
 
     return true;
 }
 
-fn generateFile(b: *std.Build, alloc: std.mem.Allocator, file_content: []const u8, generatedName: []const u8) !std.Build.LazyPath {
+fn generateFile(b: *std.Build, alloc: std.mem.Allocator, io: std.Io, file_content: []const u8, generatedName: []const u8) !std.Build.LazyPath {
     const generate_file_src = try b.cache_root.join(alloc, &[_][]const u8{generatedName});
     defer alloc.free(generate_file_src);
 
@@ -54,7 +54,7 @@ fn generateFile(b: *std.Build, alloc: std.mem.Allocator, file_content: []const u
         const dirname = std.fs.path.dirname(generate_file_src);
 
         if (dirname) |d| {
-            std.fs.cwd().makeDir(d) catch |err| blk: {
+            std.Io.Dir.cwd().createDir(io, d, std.Io.File.Permissions.fromMode(0o777)) catch |err| blk: {
                 if (err != error.PathAlreadyExists) {
                     return err;
                 }
@@ -62,7 +62,7 @@ fn generateFile(b: *std.Build, alloc: std.mem.Allocator, file_content: []const u
             };
         }
 
-        const opened_file = std.fs.cwd().createFile(generate_file_src, .{}) catch |err| blk: {
+        const opened_file = std.Io.Dir.cwd().createFile(io, generate_file_src, .{}) catch |err| blk: {
             if (err != error.FileAlreadyExists) {
                 return err;
             }
@@ -70,8 +70,8 @@ fn generateFile(b: *std.Build, alloc: std.mem.Allocator, file_content: []const u
         };
 
         if (opened_file) |f| {
-            defer f.close();
-            try f.writeAll(file_content);
+            defer f.close(io);
+            try f.writeStreamingAll(io, file_content);
         }
     }
 
@@ -90,9 +90,8 @@ pub fn build(b: *std.Build) !void {
         std.os.exit(1);
     }
 
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const alloc = gpa.allocator();
+    const alloc: std.mem.Allocator = b.allocator;
+    const io: std.Io = b.graph.io;
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -164,8 +163,8 @@ pub fn build(b: *std.Build) !void {
         const dayString = b.fmt("day{:0>2}", .{day});
         const zigFile = b.fmt("src/days/{s}/day.zig", .{dayString});
 
-        if (try fileIsPresent(alloc, zigFile)) {
-            const zigFileRoot = try getFileRoot(alloc, zigFile);
+        if (try fileIsPresent(alloc, io, zigFile)) {
+            const zigFileRoot = try getFileRoot(alloc, io, zigFile);
 
             const generatedName = b.fmt("day{:0>2}/generated.zig", .{day});
 
@@ -176,7 +175,7 @@ pub fn build(b: *std.Build) !void {
             , .{ zigFileRoot, day });
             alloc.free(zigFileRoot);
 
-            const file_generated_src = try generateFile(b, alloc, file_content, generatedName);
+            const file_generated_src = try generateFile(b, alloc, io, file_content, generatedName);
 
             const generated_module = b.createModule(.{
                 .root_source_file = file_generated_src,
@@ -307,7 +306,7 @@ pub fn build(b: *std.Build) !void {
             \\
         , .{daysStr});
 
-        const file_generated_src = try generateFile(b, alloc, file_content, generatedName);
+        const file_generated_src = try generateFile(b, alloc, io, file_content, generatedName);
 
         const generated_module = b.createModule(.{
             .root_source_file = file_generated_src,
@@ -413,7 +412,7 @@ pub fn build(b: *std.Build) !void {
             \\
         , .{daysStr});
 
-        const file_generated_src = try generateFile(b, alloc, file_content, generatedName);
+        const file_generated_src = try generateFile(b, alloc, io, file_content, generatedName);
 
         const generated_module = b.createModule(.{
             .root_source_file = file_generated_src,
