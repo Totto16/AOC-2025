@@ -380,14 +380,14 @@ pub fn build(b: *std.Build) !void {
             try daysArr.appendSlice(b.fmt(
                 \\
                 \\test "day {:0>2}" {{
-                \\    var gpa = std.heap.GeneralPurposeAllocator(.{{}}){{}};
-                \\    defer _ = gpa.deinit();
+                \\    const io = std.testing.io;
+                \\    const alloc = std.testing.allocator;
                 \\
                 \\    const day = @import("day{:0>2}").day;
                 \\
                 \\    const part = null;
                 \\
-                \\    try day.@"test"(gpa.allocator(), part);
+                \\    try day.@"test"(io, alloc, part);
                 \\}}
                 \\
             , .{ dayObj.num, dayObj.num }));

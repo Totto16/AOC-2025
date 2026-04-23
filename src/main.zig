@@ -29,7 +29,7 @@ const Options = struct {
         };
     }
 
-    pub fn parse(allocator: std.mem.Allocator) !Options {
+    pub fn parse(args: std.process.Args, io: std.Io, allocator: std.mem.Allocator) !Options {
         const pars = parser.Parser(
             Options,
         ).init(.{
@@ -73,20 +73,20 @@ const Options = struct {
             },
         });
 
-        return pars.parse(allocator);
+        return pars.parse(args, io, allocator);
     }
 };
 
-fn runDay(day: utils.Day, alloc: utils.Allocator, profile: bool, part: ?utils.WhichPart) !void {
+fn runDay(day: utils.Day, io: std.Io, alloc: utils.Allocator, profile: bool, part: ?utils.WhichPart) !void {
     var stdout_buffer: [terminal_progress.buffer_length]u8 = undefined;
 
-    var progress_manager = terminal_progress.ProgressManager.init(&stdout_buffer, 1);
+    var progress_manager = terminal_progress.ProgressManager.init(io, &stdout_buffer, 1);
 
     try progress_manager.start();
 
     var sub_manager = progress_manager.sub_manager();
 
-    try day.runAdvanced(alloc, utils.DayOptions{
+    try day.runAdvanced(io, alloc, utils.DayOptions{
         .profile = profile,
         .part = part,
     }, &sub_manager);
@@ -95,17 +95,17 @@ fn runDay(day: utils.Day, alloc: utils.Allocator, profile: bool, part: ?utils.Wh
     try progress_manager.end();
 }
 
-fn runAllDays(days: std.array_list.AlignedManaged(utils.Day, null), alloc: utils.Allocator, profile: bool, part: ?utils.WhichPart) !void {
+fn runAllDays(days: std.array_list.AlignedManaged(utils.Day, null), io: std.Io, alloc: utils.Allocator, profile: bool, part: ?utils.WhichPart) !void {
     var stdout_buffer: [terminal_progress.buffer_length]u8 = undefined;
 
-    var progress_manager = terminal_progress.ProgressManager.init(&stdout_buffer, @intCast(days.items.len));
+    var progress_manager = terminal_progress.ProgressManager.init(io, &stdout_buffer, @intCast(days.items.len));
 
     try progress_manager.start();
     for (days.items) |day| {
         var sub_manager = progress_manager.sub_manager();
         defer sub_manager.end() catch @panic("End failed!");
 
-        try day.runAdvanced(alloc, utils.DayOptions{
+        try day.runAdvanced(io, alloc, utils.DayOptions{
             .profile = profile,
             .part = part,
         }, &sub_manager);
@@ -117,21 +117,22 @@ const main_helper = @import("main_helper");
 
 pub fn main(init: std.process.Init) !void {
     const alloc = init.gpa;
+    const io = init.io;
 
-    const options = try Options.parse(alloc);
+    const options = try Options.parse(init.minimal.args, io, alloc);
 
     const days: std.array_list.AlignedManaged(utils.Day, null) = try main_helper.getDays(alloc);
     defer days.deinit();
 
     if (options.day) |got_day| {
         if (got_day == 0) {
-            try runAllDays(days, alloc, options.profile, options.part);
+            try runAllDays(days, io, alloc, options.profile, options.part);
             return;
         }
 
         for (days.items) |day| {
             if (day.num == got_day) {
-                try runDay(day, alloc, options.profile, options.part);
+                try runDay(day, io, alloc, options.profile, options.part);
                 return;
             }
         }
@@ -139,7 +140,7 @@ pub fn main(init: std.process.Init) !void {
         std.debug.panic("invalid day: {}", .{got_day});
         return error.NoSuchDay;
     } else {
-        try runAllDays(days, alloc, options.profile, options.part);
+        try runAllDays(days, io, alloc, options.profile, options.part);
         return;
     }
 }

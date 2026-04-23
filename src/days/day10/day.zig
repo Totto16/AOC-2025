@@ -475,7 +475,7 @@ fn DfsTwo(comptime MatrixType: type) type {
                         if (divide_after) |div_val| {
                             const result: VariablesType = result_blk: {
                                 switch (@typeInfo(MatrixType)) {
-                                    .int => |_| {
+                                    .int => {
                                         if (isZero(MatrixType, div_val)) {
                                             std.debug.print("divide should never be 0 here!", .{});
                                             return utils.SolveErrors.OtherError;
@@ -503,7 +503,7 @@ fn DfsTwo(comptime MatrixType: type) type {
 
                                         break :result_blk @as(VariablesType, @intCast(result));
                                     },
-                                    .float => |_| {
+                                    .float => {
                                         if (isZero(MatrixType, div_val)) {
                                             std.debug.print("divide should never be 0 here!", .{});
                                             return utils.SolveErrors.OtherError;
@@ -600,10 +600,10 @@ fn DfsTwo(comptime MatrixType: type) type {
 
 fn isZero(comptime Type: type, value: Type) bool {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             return value == @as(Type, 0);
         },
-        .float => |_| {
+        .float => {
             return @abs(value) <= std.math.floatEps(Type);
         },
         else => {
@@ -614,10 +614,10 @@ fn isZero(comptime Type: type, value: Type) bool {
 
 fn pivotValue(comptime Type: type) Type {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             return @as(Type, 1);
         },
-        .float => |_| {
+        .float => {
             return @as(Type, 1.0);
         },
         else => {
@@ -628,10 +628,10 @@ fn pivotValue(comptime Type: type) Type {
 
 fn floatNearInt(comptime Type: type, value: Type) ?Type {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             @compileError("Not supported type for floatNearInt: " ++ @typeInfo(Type));
         },
-        .float => |_| {
+        .float => {
             const rounded = std.math.round(value);
             const is_an_int = @abs(rounded - value) <= std.math.floatEpsAt(Type, value);
             if (is_an_int) {
@@ -647,10 +647,10 @@ fn floatNearInt(comptime Type: type, value: Type) ?Type {
 
 fn negateType(comptime Type: type, value: Type) Type {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             return value * -1;
         },
-        .float => |_| {
+        .float => {
             return value * -1.0;
         },
         else => {
@@ -661,10 +661,10 @@ fn negateType(comptime Type: type, value: Type) Type {
 
 fn isPivotValue(comptime Type: type, value: Type) bool {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             return value == pivotValue(Type);
         },
-        .float => |_| {
+        .float => {
             return @abs(value - pivotValue(Type)) <= std.math.floatEpsAt(Type, pivotValue(Type));
         },
         else => {
@@ -695,7 +695,7 @@ fn Matrix(comptime Type: type) type {
                 @compileError("Only Signed ints are supported for the matrix, as gaussian op 3 needs subtraction to not underflow!");
             }
         },
-        .float => |_| {
+        .float => {
             // noop
         },
         else => {
@@ -1225,7 +1225,7 @@ fn Matrix(comptime Type: type) type {
                                 var compatible_row: ?CompatibleRow = null;
 
                                 switch (@typeInfo(Type)) {
-                                    .int => |_| {
+                                    .int => {
                                         loop1: for (0..column_selected) |c| {
                                             const value_to_check = self.content[c][row_selected];
 
@@ -1273,7 +1273,7 @@ fn Matrix(comptime Type: type) type {
                                             }
                                         }
                                     },
-                                    .float => |_| {
+                                    .float => {
                                         loop1: for (0..column_selected) |c| {
                                             const value_to_check = self.content[c][row_selected];
 
@@ -1416,7 +1416,7 @@ fn Matrix(comptime Type: type) type {
                             var compatible_row: ?CompatibleRow = null;
 
                             switch (@typeInfo(Type)) {
-                                .int => |_| {
+                                .int => {
                                     loop1: for (column_selected..self.content.len) |c| {
 
                                         // check if this line can be used, as the values until now are all zeros, so that nothing before this changes
@@ -1466,7 +1466,7 @@ fn Matrix(comptime Type: type) type {
                                         }
                                     }
                                 },
-                                .float => |_| {
+                                .float => {
                                     loop1: for (column_selected..self.content.len) |c| {
 
                                         // check if this line can be used, as the values until now are all zeros, so that nothing before this changes
@@ -1632,15 +1632,15 @@ pub fn get_bit_at(button: UIntFromBits(MAX_BUTTON_SIZE), index: usize) bool {
 
 pub fn castType(comptime Type: type, value: anytype) ?Type {
     switch (@typeInfo(Type)) {
-        .int => |_| {
+        .int => {
             return std.math.cast(Type, value);
         },
-        .float => |_| {
+        .float => {
             switch (@typeInfo(@TypeOf(value))) {
-                .int => |_| {
+                .int => {
                     return @as(Type, @floatFromInt(value));
                 },
-                .float => |_| {
+                .float => {
                     return @as(Type, value);
                 },
                 else => {
