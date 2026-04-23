@@ -263,17 +263,6 @@ pub fn Parser(comptime O: type) type {
         descriptions: GenericDescriptions(O),
 
         pub fn init(descriptions: anytype) Self {
-
-            //TODO: use
-            //const allocator = comptime_allocator.comptime_allocator;
-            // var names = set.ArraySetManaged([]const u8).init(allocator);
-            // var long_names = set.ArraySetManaged([]const u8).init(allocator);
-            // var short_names = set.ArraySetManaged(u8).init(allocator);
-
-            // defer long_names.deinit();
-            // defer short_names.deinit();
-            // defer names.deinit();
-
             const DescriptionsType = @TypeOf(descriptions);
             const descriptions_type_info = @typeInfo(DescriptionsType);
             if (descriptions_type_info != .@"struct") {

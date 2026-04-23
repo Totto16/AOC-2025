@@ -132,14 +132,6 @@ pub fn build(b: *std.Build) !void {
 
     const utils_mod_kv = ModuleKV{ .module = utils_mod, .name = "utils" };
 
-    const comptime_allocator_mod = b.createModule(.{
-        .root_source_file = b.path("src/utils/comptime_allocator.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
-    const comptime_allocator_mod_kv = ModuleKV{ .module = comptime_allocator_mod, .name = "comptime_allocator" };
-
     const parser_mod = b.createModule(.{
         .root_source_file = b.path("src/utils/parser.zig"),
         .target = target,
@@ -148,7 +140,6 @@ pub fn build(b: *std.Build) !void {
 
     parser_mod.addImport(tty_mod_kv.name, tty_mod_kv.module);
     parser_mod.addImport(set_kv.name, set_kv.module);
-    parser_mod.addImport(comptime_allocator_mod_kv.name, comptime_allocator_mod_kv.module);
 
     const parser_mod_kv = ModuleKV{ .module = parser_mod, .name = "parser" };
 
