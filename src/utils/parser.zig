@@ -440,28 +440,18 @@ pub fn Parser(comptime O: type) type {
             try stdout.flush();
         }
 
-        pub fn parse(self: *const Self, alloc: std.mem.Allocator) !Options {
-            const args = std.process.argsAlloc(alloc) catch
+        pub fn parse(self: *const Self, args: std.process.Args, alloc: std.mem.Allocator) !Options {
+            var args_iter = args.iterateAllocator(alloc) catch
                 @panic("unable to parse command line args");
-            defer std.process.argsFree(alloc, args);
+            defer args_iter.deinit();
 
             var options: Options = Options.default();
 
-            if (args.len == 0) {
-                return options;
-            }
-
-            const program: []const u8 = args[0];
-
-            const actualArgs = args[1..];
-
-            var i: usize = 0;
+            const program = args_iter.next() orelse @panic("missing program name (argv[0]) which is always present");
 
             const fields_info = @typeInfo(GenericDescriptions(O)).@"struct".fields;
 
-            while (i < actualArgs.len) {
-                const arg = actualArgs[i];
-
+            while (args_iter.next()) |arg| {
                 if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
                     try self.printHelp(program);
                     std.process.exit(0);
@@ -482,12 +472,10 @@ pub fn Parser(comptime O: type) type {
                             advance = 1;
 
                             if (!description.isFlag()) {
-                                if (i + 1 < actualArgs.len) {
+                                if (args_iter.next()) |next_arg| {
                                     advance = 2;
 
-                                    const toParse = actualArgs[i + 1];
-
-                                    description.parse(&options, toParse);
+                                    description.parse(&options, next_arg);
 
                                     break :find_loop;
                                 } else {
@@ -524,8 +512,6 @@ pub fn Parser(comptime O: type) type {
                         std.debug.print("unrecognized command line argument: {s}", .{arg});
                         std.process.exit(1);
                     }
-
-                    i += advance;
                 }
                 // while loop ends here
             }

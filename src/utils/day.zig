@@ -131,7 +131,7 @@ pub const DayOptions = struct {
         };
     }
 
-    pub fn parse(allocator: std.mem.Allocator) !DayOptions {
+    pub fn parse(args: std.process.Args, allocator: std.mem.Allocator) !DayOptions {
         const pars = parser.Parser(
             DayOptions,
         ).init(.{
@@ -160,7 +160,7 @@ pub const DayOptions = struct {
             },
         });
 
-        return pars.parse(allocator);
+        return pars.parse(args, allocator);
     }
 };
 
@@ -368,7 +368,7 @@ pub const Day = struct {
     }
 
     pub fn runMain(self: *const Day, init: std.process.Init) !void {
-        const options = try DayOptions.parse(init.gpa);
+        const options = try DayOptions.parse(init.minimal.args, init.gpa);
 
         try self.runAdvanced(init.gpa, init.io, options, null);
     }
