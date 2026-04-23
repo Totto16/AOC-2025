@@ -38,7 +38,7 @@ fn getColor(status: Status) tty.FormatColorSimple {
     };
 }
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     @disableInstrumentation();
 
     var gpa = std.heap.GeneralPurposeAllocator(.{ .stack_trace_frames = 12 }){};

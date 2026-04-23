@@ -283,7 +283,7 @@ pub const day = utils.Day{
     .num = generated.num,
 };
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
 
