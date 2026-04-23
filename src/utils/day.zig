@@ -667,19 +667,32 @@ pub const Day = struct {
 
 //from: https://gist.github.com/karlseguin/c6bea5b35e4e8d26af6f81c22cb5d76b/1f317ebc9cd09bc50fd5591d09c34255e15d1d85
 // modified heavily
+// even more heavily-er for zig 0.16.0
 const Tracker = struct {
-    timer: std.time.Timer,
+    start: std.Io.Timestamp,
+    clock: std.Io.Clock,
 
-    fn init() Tracker {
-        const timer = std.time.Timer.start() catch @panic("failed to start timer");
+    const NS = u95;
 
-        return .{
-            .timer = timer,
-        };
+    fn init(io: std.Io) Tracker {
+        const clocks = [_]std.io.Clock{ std.io.Clock.awake, std.io.Clock.real };
+
+        for (clocks) |clock| {
+            const start = std.Io.Timestamp.now(io, clock) catch {
+                @panic("failed to start timer");
+            };
+
+            return .{
+                .start = start,
+                .clock = clock,
+            };
+        }
+
+        @panic("failed to start timer: no suitable clock found");
     }
 
     const TestInfo = struct {
-        ns: u64,
+        ns: NS,
         fn display(self: *const TestInfo) !void {
             const ms = @as(f64, @floatFromInt(self.ns)) / 1_000_000.0;
             try tty.StdoutWriter.global().printWithDefaultColor("Took: {}{d:.2}{} ms\n", .{
@@ -690,13 +703,32 @@ const Tracker = struct {
         }
     };
 
-    fn startTiming(self: *Tracker) void {
-        self.timer.reset();
+    fn oldImplReset(self: *Tracker, io: std.Io) void {
+        const start = std.Io.Timestamp.now(io, self.clock);
+        self.start = start;
     }
 
-    fn endTiming(self: *Tracker) TestInfo {
-        var timer = self.timer;
-        const ns = timer.lap();
+    fn startTiming(self: *Tracker, io: std.Io) void {
+        self.oldImplReset(io);
+    }
+
+    fn oldImplLap(self: *Tracker, io: std.Io) NS {
+        const start = std.Io.Timestamp.now(io, self.clock);
+
+        const duration = self.start.durationTo(start);
+
+        self.start = start;
+
+        const ns = duration.toNanoseconds();
+        if (ns < 0) {
+            @panic("duration negative");
+        }
+
+        return std.math.cast(NS, ns);
+    }
+
+    fn endTiming(self: *Tracker, io: std.Io) TestInfo {
+        const ns = self.oldImplLap(io);
         return TestInfo{ .ns = ns };
     }
 
