@@ -1883,6 +1883,25 @@ pub fn MatrixfromMachine(comptime MatrixType: type, allocator: utils.Allocator, 
     return Matrix(MatrixType).init(content);
 }
 
+//TODO: write our own algorithm
+fn solve_with_simplex(comptime MatrixType: type, allocator: utils.Allocator, equations: *const Matrix(MatrixType).Equations, solve_path: *const Matrix(MatrixType).SolvePath, max_joltage_value: JoltageNum) utils.SolveErrors!?u64 {
+    const search_amount = std.math.pow(u64, max_joltage_value, solve_path.free_variables.len);
+
+    if (search_amount >= 1000000) {
+        //TODO
+        // return c_function_that_does_all_the_work()
+        std.debug.panic("WIP: implement more efficient algorithm!\n", .{});
+        return utils.SolveErrors.OtherError;
+    }
+
+    const DFS = DfsTwo(MatrixType);
+
+    var dfs: DFS = DFS.init(allocator, equations, solve_path, max_joltage_value);
+
+    const result = try dfs.solve();
+    return result;
+}
+
 fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allocator, machine: Machine, max_solve_attempts: u32) utils.SolveErrors!u64 {
     const compact_buttons = try machine.compactButtons(allocator, MAX_BUTTON_SIZE);
     defer allocator.free(compact_buttons);
@@ -1910,11 +1929,7 @@ fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allo
 
     std.debug.print("max_joltage_value {} {}\n", .{ max_joltage_value, std.math.pow(u64, max_joltage_value, solve_path.free_variables.len) });
 
-    const DFS = DfsTwo(MatrixType);
-
-    var dfs: DFS = DFS.init(allocator, &equations, &solve_path, max_joltage_value);
-
-    const result = try dfs.solve();
+    const result = try solve_with_simplex(MatrixType, allocator, &equations, &solve_path, max_joltage_value);
 
     if (result) |res| {
         return res;
@@ -1972,249 +1987,249 @@ pub fn main(init: std.process.Init) !void {
     try day.runMain(init);
 }
 
-// test "day 10" {
-//     try day.testMain();
-// }
+test "day 10" {
+    try day.testMain();
+}
 
-// test "day 10 - solve equations for minimum - test eq 0" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve equations for minimum - test eq 0" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = i64;
+    const MatrixTypeTest: type = i64;
 
-//     var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
-//     defer machines.deinit();
+    var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
+    defer machines.deinit();
 
-//     try std.testing.expectEqual(machines.underlying.items.len, 1);
+    try std.testing.expectEqual(machines.underlying.items.len, 1);
 
-//     const machine = machines.underlying.items[0];
+    const machine = machines.underlying.items[0];
 
-//     const DFS = DfsTwo(MatrixTypeTest);
+    const DFS = DfsTwo(MatrixTypeTest);
 
-//     const LocalMatrixType = DFS.Types.Matrix;
+    const LocalMatrixType = DFS.Types.Matrix;
 
-//     var equations: LocalMatrixType.Equations = blk: {
-//         const variable_len = 6;
+    var equations: LocalMatrixType.Equations = blk: {
+        const variable_len = 6;
 
-//         const variables = try alloc.alignedAlloc(LocalMatrixType.VariableType, std.mem.Alignment.of(LocalMatrixType.VariableType), variable_len);
+        const variables = try alloc.alignedAlloc(LocalMatrixType.VariableType, std.mem.Alignment.of(LocalMatrixType.VariableType), variable_len);
 
-//         // x_0  x_1  x_2  x_3  x_4  x_5
-//         //   b    b    b    f    b    f
-//         variables[0] = .bound;
-//         variables[1] = .bound;
-//         variables[2] = .bound;
-//         variables[3] = .free;
-//         variables[4] = .bound;
-//         variables[5] = .free;
+        // x_0  x_1  x_2  x_3  x_4  x_5
+        //   b    b    b    f    b    f
+        variables[0] = .bound;
+        variables[1] = .bound;
+        variables[2] = .bound;
+        variables[3] = .free;
+        variables[4] = .bound;
+        variables[5] = .free;
 
-//         const equation_len = 4;
-//         const equations = try alloc.alignedAlloc(LocalMatrixType.Equation, std.mem.Alignment.of(LocalMatrixType.Equation), equation_len);
+        const equation_len = 4;
+        const equations = try alloc.alignedAlloc(LocalMatrixType.Equation, std.mem.Alignment.of(LocalMatrixType.Equation), equation_len);
 
-//         {
-//             // eq_0 = 1 * x_0  + 1 * x_3   + -1 * x_5 = 2
-//             const temp = [_]LocalMatrixType.EquationVariable{
-//                 .{ .multiplier = 1, .idx = 0 },
-//                 .{ .multiplier = 1, .idx = 3 },
-//                 .{ .multiplier = -1, .idx = 5 },
-//             };
-//             equations[0] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 2 };
-//         }
+        {
+            // eq_0 = 1 * x_0  + 1 * x_3   + -1 * x_5 = 2
+            const temp = [_]LocalMatrixType.EquationVariable{
+                .{ .multiplier = 1, .idx = 0 },
+                .{ .multiplier = 1, .idx = 3 },
+                .{ .multiplier = -1, .idx = 5 },
+            };
+            equations[0] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 2 };
+        }
 
-//         {
-//             // eq_1 = 1 * x_1  + 1 * x_3   + -1 * x_5  = 1
-//             const temp = [_]LocalMatrixType.EquationVariable{
-//                 .{ .multiplier = 1, .idx = 1 },
-//                 .{ .multiplier = 1, .idx = 3 },
-//                 .{ .multiplier = -1, .idx = 5 },
-//             };
-//             equations[1] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 1 };
-//         }
+        {
+            // eq_1 = 1 * x_1  + 1 * x_3   + -1 * x_5  = 1
+            const temp = [_]LocalMatrixType.EquationVariable{
+                .{ .multiplier = 1, .idx = 1 },
+                .{ .multiplier = 1, .idx = 3 },
+                .{ .multiplier = -1, .idx = 5 },
+            };
+            equations[1] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 1 };
+        }
 
-//         {
-//             // eq_2 = 1 * x_2  + 1 * x_5  = 5
-//             const temp = [_]LocalMatrixType.EquationVariable{
-//                 .{ .multiplier = 1, .idx = 2 },
-//                 .{ .multiplier = 1, .idx = 5 },
-//             };
-//             equations[2] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 5 };
-//         }
+        {
+            // eq_2 = 1 * x_2  + 1 * x_5  = 5
+            const temp = [_]LocalMatrixType.EquationVariable{
+                .{ .multiplier = 1, .idx = 2 },
+                .{ .multiplier = 1, .idx = 5 },
+            };
+            equations[2] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 5 };
+        }
 
-//         {
-//             // eq_3 = 1 * x_4  + 1 * x_5  = 3
-//             const temp = [_]LocalMatrixType.EquationVariable{
-//                 .{ .multiplier = 1, .idx = 4 },
-//                 .{ .multiplier = 1, .idx = 5 },
-//             };
-//             equations[3] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 3 };
-//         }
+        {
+            // eq_3 = 1 * x_4  + 1 * x_5  = 3
+            const temp = [_]LocalMatrixType.EquationVariable{
+                .{ .multiplier = 1, .idx = 4 },
+                .{ .multiplier = 1, .idx = 5 },
+            };
+            equations[3] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 3 };
+        }
 
-//         break :blk LocalMatrixType.Equations.init(variables, equations);
-//     };
+        break :blk LocalMatrixType.Equations.init(variables, equations);
+    };
 
-//     defer equations.deinit(alloc);
+    defer equations.deinit(alloc);
 
-//     const maybe_solve_path = try equations.get_solve_path(alloc);
+    const maybe_solve_path = try equations.get_solve_path(alloc);
 
-//     try std.testing.expect(maybe_solve_path != null);
-//     var solve_path = maybe_solve_path.?;
-//     defer solve_path.deinit(alloc);
+    try std.testing.expect(maybe_solve_path != null);
+    var solve_path = maybe_solve_path.?;
+    defer solve_path.deinit(alloc);
 
-//     const max_joltage_value = std.mem.max(JoltageNum, machine.joltages.items);
+    const max_joltage_value = std.mem.max(JoltageNum, machine.joltages.items);
 
-//     var dfs: DFS = DFS.init(alloc, &equations, &solve_path, max_joltage_value);
+    var dfs: DFS = DFS.init(alloc, &equations, &solve_path, max_joltage_value);
 
-//     const result = try dfs.solve();
+    const result = try dfs.solve();
 
-//     // one solution would be: (1, 3, 3, 0, 1, 2)
-//     try std.testing.expectEqual(10, result);
-// }
+    // one solution would be: (1, 3, 3, 0, 1, 2)
+    try std.testing.expectEqual(10, result);
+}
 
-// test "day 10 - solve equations for minimum - test eq 1" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve equations for minimum - test eq 1" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = i64;
+    const MatrixTypeTest: type = i64;
 
-//     var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
-//     defer machines.deinit();
+    var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
+    defer machines.deinit();
 
-//     try std.testing.expectEqual(machines.underlying.items.len, 1);
+    try std.testing.expectEqual(machines.underlying.items.len, 1);
 
-//     const machine = machines.underlying.items[0];
+    const machine = machines.underlying.items[0];
 
-//     const DFS = DfsTwo(MatrixTypeTest);
+    const DFS = DfsTwo(MatrixTypeTest);
 
-//     const LocalMatrixType = DFS.Types.Matrix;
+    const LocalMatrixType = DFS.Types.Matrix;
 
-//     var equations: LocalMatrixType.Equations = blk: {
-//         const variable_len = 5;
+    var equations: LocalMatrixType.Equations = blk: {
+        const variable_len = 5;
 
-//         const variables = try alloc.alignedAlloc(LocalMatrixType.VariableType, std.mem.Alignment.of(LocalMatrixType.VariableType), variable_len);
+        const variables = try alloc.alignedAlloc(LocalMatrixType.VariableType, std.mem.Alignment.of(LocalMatrixType.VariableType), variable_len);
 
-//         // x_0  x_1  x_2  x_3  x_4
-//         //   b    b    b    f    b
-//         variables[0] = .bound;
-//         variables[1] = .bound;
-//         variables[2] = .bound;
-//         variables[3] = .free;
-//         variables[4] = .bound;
+        // x_0  x_1  x_2  x_3  x_4
+        //   b    b    b    f    b
+        variables[0] = .bound;
+        variables[1] = .bound;
+        variables[2] = .bound;
+        variables[3] = .free;
+        variables[4] = .bound;
 
-//         const equation_len = 5;
-//         const equations = try alloc.alignedAlloc(LocalMatrixType.Equation, std.mem.Alignment.of(LocalMatrixType.Equation), equation_len);
+        const equation_len = 5;
+        const equations = try alloc.alignedAlloc(LocalMatrixType.Equation, std.mem.Alignment.of(LocalMatrixType.Equation), equation_len);
 
-//         {
-//             // eq_0 = 1 * x_0  + 1 * x_3   = 7
-//             const temp = [_]LocalMatrixType.EquationVariable{ .{ .multiplier = 1, .idx = 0 }, .{ .multiplier = 1, .idx = 3 } };
-//             equations[0] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 7 };
-//         }
+        {
+            // eq_0 = 1 * x_0  + 1 * x_3   = 7
+            const temp = [_]LocalMatrixType.EquationVariable{ .{ .multiplier = 1, .idx = 0 }, .{ .multiplier = 1, .idx = 3 } };
+            equations[0] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 7 };
+        }
 
-//         {
-//             // eq_1 = 1 * x_1 + 1 * x_3    = 2
-//             const temp = [_]LocalMatrixType.EquationVariable{ .{ .multiplier = 1, .idx = 1 }, .{ .multiplier = 1, .idx = 3 } };
-//             equations[1] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 2 };
-//         }
+        {
+            // eq_1 = 1 * x_1 + 1 * x_3    = 2
+            const temp = [_]LocalMatrixType.EquationVariable{ .{ .multiplier = 1, .idx = 1 }, .{ .multiplier = 1, .idx = 3 } };
+            equations[1] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 2 };
+        }
 
-//         {
-//             // eq_2 = 1 * x_2   = 5
-//             const temp = [_]LocalMatrixType.EquationVariable{
-//                 .{ .multiplier = 1, .idx = 2 },
-//             };
-//             equations[2] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 5 };
-//         }
+        {
+            // eq_2 = 1 * x_2   = 5
+            const temp = [_]LocalMatrixType.EquationVariable{
+                .{ .multiplier = 1, .idx = 2 },
+            };
+            equations[2] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 5 };
+        }
 
-//         {
-//             // eq_3 = 2 * x_4   = 0
-//             const temp = [_]LocalMatrixType.EquationVariable{.{ .multiplier = 2, .idx = 4 }};
-//             equations[3] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 0 };
-//         }
+        {
+            // eq_3 = 2 * x_4   = 0
+            const temp = [_]LocalMatrixType.EquationVariable{.{ .multiplier = 2, .idx = 4 }};
+            equations[3] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 0 };
+        }
 
-//         {
-//             // eq_4 = -1 * x_4   = 0
-//             const temp = [_]LocalMatrixType.EquationVariable{.{ .multiplier = -1, .idx = 4 }};
-//             equations[4] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 0 };
-//         }
+        {
+            // eq_4 = -1 * x_4   = 0
+            const temp = [_]LocalMatrixType.EquationVariable{.{ .multiplier = -1, .idx = 4 }};
+            equations[4] = LocalMatrixType.Equation{ .depends = try alloc.dupe(LocalMatrixType.EquationVariable, &temp), .result = 0 };
+        }
 
-//         break :blk LocalMatrixType.Equations.init(variables, equations);
-//     };
+        break :blk LocalMatrixType.Equations.init(variables, equations);
+    };
 
-//     defer equations.deinit(alloc);
+    defer equations.deinit(alloc);
 
-//     const maybe_solve_path = try equations.get_solve_path(alloc);
+    const maybe_solve_path = try equations.get_solve_path(alloc);
 
-//     try std.testing.expect(maybe_solve_path != null);
-//     var solve_path = maybe_solve_path.?;
-//     defer solve_path.deinit(alloc);
+    try std.testing.expect(maybe_solve_path != null);
+    var solve_path = maybe_solve_path.?;
+    defer solve_path.deinit(alloc);
 
-//     const max_joltage_value = std.mem.max(JoltageNum, machine.joltages.items);
+    const max_joltage_value = std.mem.max(JoltageNum, machine.joltages.items);
 
-//     var dfs: DFS = DFS.init(alloc, &equations, &solve_path, max_joltage_value);
+    var dfs: DFS = DFS.init(alloc, &equations, &solve_path, max_joltage_value);
 
-//     const result = try dfs.solve();
+    const result = try dfs.solve();
 
-//     try std.testing.expectEqual(12, result);
-// }
+    try std.testing.expectEqual(12, result);
+}
 
-// test "day 10 - solve second - i64" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve second - i64" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = i64;
+    const MatrixTypeTest: type = i64;
 
-//     const testInput =
-//         \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
-//         \\[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
-//         \\[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
-//     ;
+    const testInput =
+        \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
+        \\[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
+        \\[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
+    ;
 
-//     const rows_sum = 10 + 12 + 11;
+    const rows_sum = 10 + 12 + 11;
 
-//     const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
-//     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
-// }
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
 
-// test "day 10 - solve second - f64" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve second - f64" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = f64;
+    const MatrixTypeTest: type = f64;
 
-//     const testInput =
-//         \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
-//         \\[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
-//         \\[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
-//     ;
+    const testInput =
+        \\[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
+        \\[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
+        \\[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
+    ;
 
-//     const rows_sum = 10 + 12 + 11;
+    const rows_sum = 10 + 12 + 11;
 
-//     const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
-//     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
-// }
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
 
-// test "day 10 - solve test complex matrix - i64" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve test complex matrix - i64" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = i64;
+    const MatrixTypeTest: type = i64;
 
-//     const testInput =
-//         \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
-//     ;
+    const testInput =
+        \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
+    ;
 
-//     const rows_sum = 239;
+    const rows_sum = 239;
 
-//     const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
-//     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
-// }
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
 
-// test "day 10 - solve test complex matrix - f64" {
-//     const alloc = std.testing.allocator;
+test "day 10 - solve test complex matrix - f64" {
+    const alloc = std.testing.allocator;
 
-//     const MatrixTypeTest: type = f64;
+    const MatrixTypeTest: type = f64;
 
-//     const testInput =
-//         \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
-//     ;
+    const testInput =
+        \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
+    ;
 
-//     const rows_sum = 239;
+    const rows_sum = 239;
 
-//     const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
-//     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
-// }
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
 
 test "day 10 - solve test complex matrix 2" {
     //NOTE. this problem takes ages with the DFS approach, so we need linear programming, for this to work correctly :)
