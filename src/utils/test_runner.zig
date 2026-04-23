@@ -41,26 +41,27 @@ fn getColor(status: Status) tty.FormatColorSimple {
 pub fn main(init: std.process.Init) !void {
     @disableInstrumentation();
 
-    var gpa = std.heap.GeneralPurposeAllocator(.{ .stack_trace_frames = 12 }){};
-    const alloc = gpa.allocator();
+    const alloc = init.gpa;
 
     var fail_first: bool = false;
     var filter: ?[]const u8 = null;
 
-    const args = std.process.argsAlloc(alloc) catch
+    var args_iter = init.minimal.args.iterateAllocator(alloc) catch
         @panic("unable to parse command line args");
-    defer std.process.argsFree(alloc, args);
+    defer args_iter.deinit();
 
-    for (args[1..]) |arg| {
+    const program_name = args_iter.next() orelse @panic("missing program name (argv[0]) which is always present");
+
+    while (args_iter.next()) |arg| {
         if (std.mem.eql(u8, arg, "--fail-first")) {
             fail_first = true;
         } else if (std.mem.startsWith(u8, arg, "--filter=")) {
             filter = arg["--filter=".len..];
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-            try printHelp(args[0]);
+            try printHelp(program_name);
             return;
         } else {
-            try printHelp(args[0]);
+            try printHelp(program_name);
             std.debug.panic("unrecognized command line argument: {s}", .{arg});
         }
     }
