@@ -341,11 +341,11 @@ pub fn printFunctionPrivate(w: *std.Io.Writer, is_tty: bool, comptime fmt: []con
 pub const buffer_length: comptime_int = 4096;
 
 const TTYWriter = struct {
-    writer: std.fs.File.Writer,
+    writer: std.Io.File.Writer,
     is_tty: bool,
 
-    pub fn createFromFile(file: std.fs.File, buffer: []u8) TTYWriter {
-        return TTYWriter{ .writer = file.writer(buffer), .is_tty = file.isTty() };
+    pub fn createFromFile(file: std.Io.File, io: std.Io, buffer: []u8) TTYWriter {
+        return TTYWriter{ .writer = file.writer(io, buffer), .is_tty = file.isTty(io) catch @panic("I hate IOGate :)") };
     }
 
     fn printTo(writer: *std.Io.Writer, is_tty: bool, comptime fmt: []const u8, args: anytype) !void {
@@ -381,15 +381,21 @@ pub const GlobalWriter = struct {
     }
 };
 
+var _io_threaded: std.Io.Threaded = .init_single_threaded;
+const _default_io = _io_threaded.io();
+
 var _global_stderr_buffer: [buffer_length]u8 = undefined;
-var _global_stderr_writer_impl: TTYWriter = TTYWriter{ .writer = std.fs.File.stderr().writer(&_global_stderr_buffer), .is_tty = true };
+var _global_stderr_writer_impl: TTYWriter = TTYWriter{ .writer = std.Io.File.stderr().writer(
+    _default_io,
+    &_global_stderr_buffer,
+), .is_tty = true };
 var _global_stderr_writer: GlobalWriter = GlobalWriter{ .writer = &_global_stderr_writer_impl };
 
 pub const StderrWriter = struct {
     writer: TTYWriter,
 
-    pub fn create(buffer: []u8) StderrWriter {
-        const writer = TTYWriter.createFromFile(std.fs.File.stderr(), buffer);
+    pub fn create(io: std.Io, buffer: []u8) StderrWriter {
+        const writer = TTYWriter.createFromFile(std.Io.File.stderr(), io, buffer);
 
         return .{ .writer = writer };
     }
@@ -414,8 +420,8 @@ var _global_stdout_writer: GlobalWriter = GlobalWriter{ .writer = &_global_stdou
 pub const StdoutWriter = struct {
     writer: TTYWriter,
 
-    pub fn create(buffer: []u8) StdoutWriter {
-        const writer = TTYWriter.createFromFile(std.fs.File.stdout(), buffer);
+    pub fn create(io: std.Io, buffer: []u8) StdoutWriter {
+        const writer = TTYWriter.createFromFile(std.Io.File.stdout(), io, buffer);
 
         return .{ .writer = writer };
     }

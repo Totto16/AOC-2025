@@ -19,9 +19,9 @@ const Status = enum {
     text,
 };
 
-fn printHelp(program: []const u8) !void {
+fn printHelp(io: std.Io, program: []const u8) !void {
     var stdout_buffer: [tty.buffer_length]u8 = undefined;
-    var stdout = tty.StdoutWriter.create(&stdout_buffer);
+    var stdout = tty.StdoutWriter.create(io, &stdout_buffer);
 
     try stdout.print("Usage: {s} [options]\n", .{program});
     try stdout.print("\t--fail-first: fail on first test failure\n", .{});
@@ -43,6 +43,8 @@ pub fn main(init: std.process.Init) !void {
 
     const alloc = init.gpa;
 
+    const io = init.io;
+
     var fail_first: bool = false;
     var filter: ?[]const u8 = null;
 
@@ -58,10 +60,10 @@ pub fn main(init: std.process.Init) !void {
         } else if (std.mem.startsWith(u8, arg, "--filter=")) {
             filter = arg["--filter=".len..];
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-            try printHelp(program_name);
+            try printHelp(io, program_name);
             return;
         } else {
-            try printHelp(program_name);
+            try printHelp(io, program_name);
             std.debug.panic("unrecognized command line argument: {s}", .{arg});
         }
     }
@@ -71,10 +73,10 @@ pub fn main(init: std.process.Init) !void {
     }
 
     var stdout_buffer: [tty.buffer_length]u8 = undefined;
-    var stdout = tty.StdoutWriter.create(&stdout_buffer);
+    var stdout = tty.StdoutWriter.create(io, &stdout_buffer);
 
     var stderr_buffer: [tty.buffer_length]u8 = undefined;
-    var stderr = tty.StderrWriter.create(&stderr_buffer);
+    var stderr = tty.StderrWriter.create(io, &stderr_buffer);
 
     try stdout.print("\r{}", .{tty.Clear.cursor_to_line_end});
 
@@ -85,7 +87,7 @@ pub fn main(init: std.process.Init) !void {
 
     var stdout_buffer_progress: [terminal_progress.buffer_length]u8 = undefined;
 
-    var progress_manager = terminal_progress.ProgressManager.init(&stdout_buffer_progress, @intCast(builtin.test_functions.len));
+    var progress_manager = terminal_progress.ProgressManager.init(io, &stdout_buffer_progress, @intCast(builtin.test_functions.len));
 
     try progress_manager.start();
 
@@ -149,8 +151,9 @@ pub fn main(init: std.process.Init) !void {
                     );
 
                     if (@errorReturnTrace()) |trace| {
-                        std.debug.dumpStackTrace(trace.*);
+                        std.debug.dumpErrorReturnTrace(trace);
                     }
+
                     if (fail_first) {
                         break;
                     }

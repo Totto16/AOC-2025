@@ -131,7 +131,7 @@ pub const DayOptions = struct {
         };
     }
 
-    pub fn parse(args: std.process.Args, allocator: std.mem.Allocator) !DayOptions {
+    pub fn parse(args: std.process.Args, io: std.Io, allocator: std.mem.Allocator) !DayOptions {
         const pars = parser.Parser(
             DayOptions,
         ).init(.{
@@ -160,7 +160,7 @@ pub const DayOptions = struct {
             },
         });
 
-        return pars.parse(args, allocator);
+        return pars.parse(args, io, allocator);
     }
 };
 
@@ -173,7 +173,7 @@ const TestDayOptions = struct {
         };
     }
 
-    pub fn parse(allocator: std.mem.Allocator) !TestDayOptions {
+    pub fn parse(args: std.process.Args, io: std.Io, allocator: std.mem.Allocator) !TestDayOptions {
         const pars = parser.Parser(
             TestDayOptions,
         ).init(.{
@@ -193,7 +193,7 @@ const TestDayOptions = struct {
             },
         });
 
-        return pars.parse(allocator);
+        return pars.parse(args, io, allocator);
     }
 };
 
@@ -231,8 +231,8 @@ pub const Day = struct {
         }
     }
 
-    fn readFileAbs(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-        var opened_file = try std.fs.openFileAbsolute(path, .{ .mode = .read_only });
+    fn readFileAbs(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
+        var opened_file = try std.Io.Dir.openFileAbsolute(io, path, .{ .mode = .read_only });
         defer opened_file.close();
 
         var buf: [4096]u8 = undefined;
@@ -290,7 +290,7 @@ pub const Day = struct {
         return file;
     }
 
-    fn getFile(self: *const Day, allocator: std.mem.Allocator, file_type: FileType, which: WhichPart) !FileGetResult {
+    fn getFile(self: *const Day, io: std.Io, allocator: std.mem.Allocator, file_type: FileType, which: WhichPart) !FileGetResult {
         const file_name = try self.getFileName(allocator, file_type, which);
         errdefer allocator.free(file_name);
 
@@ -299,7 +299,7 @@ pub const Day = struct {
 
         std.debug.assert(std.fs.path.isAbsolute(file));
 
-        const result = readFileAbs(allocator, file) catch |err| blk: {
+        const result = readFileAbs(io, allocator, file) catch |err| blk: {
             if (err != error.FileNotFound) {
                 return err;
             }
@@ -319,8 +319,8 @@ pub const Day = struct {
         return self.getFile(allocator, .FileTypeNormal, which);
     }
 
-    fn getExampleFile(self: *const Day, allocator: std.mem.Allocator, which: WhichPart) !FileGetResult {
-        return self.getFile(allocator, .FileTypeExample, which);
+    fn getExampleFile(self: *const Day, io: std.Io, allocator: std.mem.Allocator, which: WhichPart) !FileGetResult {
+        return self.getFile(io, allocator, .FileTypeExample, which);
     }
 
     fn printErrorStr(which: WhichPart, is_normal: bool, num: u32, comptime fmt: []const u8, args: anytype) !void {
@@ -368,7 +368,7 @@ pub const Day = struct {
     }
 
     pub fn runMain(self: *const Day, init: std.process.Init) !void {
-        const options = try DayOptions.parse(init.minimal.args, init.gpa);
+        const options = try DayOptions.parse(init.minimal.args, init.io, init.gpa);
 
         try self.runAdvanced(init.gpa, init.io, options, null);
     }
@@ -513,20 +513,23 @@ pub const Day = struct {
     }
 
     pub fn testMain(self: *const Day) !void {
-        var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-        defer _ = gpa.deinit();
+        const alloc = std.testing.allocator;
+        const io = std.testing.io;
 
-        const testOptions = try TestDayOptions.parse(gpa.allocator());
+        //TODO: how to get the args ????
+        const test_args: std.process.Args = .{ .vector = &[_][*:0]const u8{"TODO"} };
 
-        try self.@"test"(gpa.allocator(), testOptions.part);
+        const testOptions = try TestDayOptions.parse(test_args, io, alloc);
+
+        try self.@"test"(io, alloc, testOptions.part);
     }
 
-    pub fn @"test"(self: *const Day, allocator: std.mem.Allocator, part: ?WhichPart) !void {
+    pub fn @"test"(self: *const Day, io: std.Io, allocator: std.mem.Allocator, part: ?WhichPart) !void {
         {
             const solutions_1m = Day.getSolutions(self.solutions.first);
 
             if (solutions_1m) |solutions_1| {
-                const file_1 = try self.getExampleFile(allocator, .first);
+                const file_1 = try self.getExampleFile(io, allocator, .first);
                 switch (file_1) {
                     .found => |input_1| {
                         defer allocator.free(input_1);

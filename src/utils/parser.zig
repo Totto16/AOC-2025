@@ -421,9 +421,9 @@ pub fn Parser(comptime O: type) type {
             allocator.free(self.descriptions);
         }
 
-        pub fn printHelp(self: *const Self, program: []const u8) !void {
+        pub fn printHelp(self: *const Self, io: std.Io, program: []const u8) !void {
             var stdout_buffer: [tty.buffer_length]u8 = undefined;
-            var stdout = tty.StdoutWriter.create(&stdout_buffer);
+            var stdout = tty.StdoutWriter.create(io, &stdout_buffer);
 
             try stdout.print("Usage: {s} [options]\n", .{program});
 
@@ -440,7 +440,7 @@ pub fn Parser(comptime O: type) type {
             try stdout.flush();
         }
 
-        pub fn parse(self: *const Self, args: std.process.Args, alloc: std.mem.Allocator) !Options {
+        pub fn parse(self: *const Self, args: std.process.Args, io: std.Io, alloc: std.mem.Allocator) !Options {
             var args_iter = args.iterateAllocator(alloc) catch
                 @panic("unable to parse command line args");
             defer args_iter.deinit();
@@ -453,7 +453,7 @@ pub fn Parser(comptime O: type) type {
 
             while (args_iter.next()) |arg| {
                 if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "-?")) {
-                    try self.printHelp(program);
+                    try self.printHelp(io, program);
                     std.process.exit(0);
                 }
 

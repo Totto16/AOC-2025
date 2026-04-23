@@ -161,23 +161,19 @@ pub fn main(init: std.process.Init) !void {
 }
 
 test "day 01" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
-    try day.@"test"(gpa.allocator());
+    try day.testMain();
 }
 
 test "day 01 - manual" {
-    var gpa = std.testing.allocator;
-    defer _ = gpa.deinit();
+    const alloc = std.testing.allocator;
 
     //  var io = std.testing.io;
 
-    const rotation_test_1 = try solveSecond(gpa.allocator(), "R1000");
+    const rotation_test_1 = try solveSecond(alloc, "R1000");
 
     try std.testing.expectEqual(utils.Solution{ .u64 = 10 }, rotation_test_1);
 
-    const rotation_test_2 = try solveSecond(gpa.allocator(), "R1000");
+    const rotation_test_2 = try solveSecond(alloc, "R1000");
 
     try std.testing.expectEqual(utils.Solution{ .u64 = 10 }, rotation_test_2);
 }
