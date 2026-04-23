@@ -9,18 +9,12 @@ pub fn ParserResult(comptime T: type) type {
     return union(enum) {
         ok: T,
         err: []const u8,
-
-        //TODO:
-        //"unable to parse --part command line argument: {s}\n {s}",
     };
 }
 
 pub const ParserResultGeneric = union(enum) {
     ok,
     err: []const u8,
-
-    //TODO:
-    //"unable to parse --part command line argument: {s}\n {s}",
 };
 
 pub fn ParserFn(comptime T: type) type {
@@ -93,7 +87,7 @@ pub fn GenericDescription(comptime O: type) type {
             switch (parsed) {
                 .ok => {},
                 .err => |err| {
-                    std.debug.print("parse error: value '{s}' -> {s}\n", .{ value, err });
+                    std.debug.print("parse error: option '{s}': value '{s}' -> {s} (expected type: {s})\n", .{ self.long, value, err, self.typeName() });
                     std.process.exit(1);
                 },
             }
