@@ -1041,7 +1041,7 @@ fn Matrix(comptime Type: type) type {
                     // ok
                 },
                 .float => {
-                    std.debug.print("Not supported type for gauss_op_2_div: {s}\n", .{@typeName(T)});
+                    std.debug.panic("Not supported type for gauss_op_2_div: {s}\n", .{@typeName(T)});
                 },
                 else => {
                     @compileError("Not supported type for gauss_op_2_div: " ++ @typeName(T));
@@ -1170,8 +1170,6 @@ fn Matrix(comptime Type: type) type {
         const SolveErrors = utils.SolveErrors || error{NeedSolveAgain};
 
         fn trySolveImpl(self: *Self, allocator: utils.Allocator) SolveErrors!Equations {
-            std.debug.print("SOLVE INIT\n", .{});
-            std.debug.print("Matrix: {f}\n", .{self});
 
             // solving the equations using  Gaussian_elimination:
             // see: https://en.wikipedia.org/wiki/Gaussian_elimination
@@ -1202,9 +1200,6 @@ fn Matrix(comptime Type: type) type {
                     }
                 }
             }
-
-            std.debug.print("SORTED MATRIx\n", .{});
-            std.debug.print("Matrix: {f}\n", .{self});
 
             // perform op 3 until we have upper echelon form, triangular form
             // skip op 2, as we already have 1s in the places, given by the fact, that we have 0 or 1 before each prefix!
@@ -1371,8 +1366,6 @@ fn Matrix(comptime Type: type) type {
                                                 target,
                                             );
 
-                                            std.debug.print("isDivisible: {}/{} => {}\n", .{ original_value, target, isDivisible });
-
                                             if (isDivisible) {
                                                 const divResult = std.math.divExact(
                                                     Type,
@@ -1382,8 +1375,6 @@ fn Matrix(comptime Type: type) type {
                                                     std.debug.panic("div wrong, this is an implementation error", .{});
                                                     unreachable;
                                                 };
-
-                                                std.debug.print("divResult: {}\n", .{divResult});
 
                                                 for (row_selected + 1..self.row_len) |r| {
                                                     const to_check = self.content[column_selected][r];
@@ -1477,8 +1468,6 @@ fn Matrix(comptime Type: type) type {
                                                 target,
                                             );
 
-                                            std.debug.print("isDivisible: {}/{} => {}\n", .{ original_value, target, isDivisible });
-
                                             if (isDivisible) {
                                                 const divResult = std.math.divExact(
                                                     Type,
@@ -1488,8 +1477,6 @@ fn Matrix(comptime Type: type) type {
                                                     std.debug.panic("div wrong, this is an implementation error", .{});
                                                     unreachable;
                                                 };
-
-                                                std.debug.print("divResult: {}\n", .{divResult});
 
                                                 for (row_selected + 1..self.row_len) |r| {
                                                     const to_check = self.content[column_selected][r];
@@ -1506,8 +1493,8 @@ fn Matrix(comptime Type: type) type {
                                                 }
 
                                                 // NOTE: this is only doable, if all values are evenly divisible by divResult
-                                                row_op = RowOperation{ .op_2 = .{ .div = .{
-                                                    .scalar = divResult,
+                                                row_op = RowOperation{ .op_2 = .{ .normal = .{
+                                                    .scalar = 1.0 / divResult,
                                                 } } };
                                                 break :blk2;
                                             }
@@ -1559,7 +1546,7 @@ fn Matrix(comptime Type: type) type {
                                             // note: the strict requirement for upper echelon form doesn't need a 1 pivot, so not doing it here!
                                         } else {
                                             // note: Not possible to reach 0, therefore try again, if the gauss op 1 is done another time, maybe this row is in a better spot
-                                            std.debug.print("found no suitable row: {} {} {f}\n", .{ column_selected, row_selected, self });
+                                            //std.debug.print("found no suitable row: {} {} {f}\n", .{ column_selected, row_selected, self });
                                             return SolveErrors.NeedSolveAgain;
                                         }
                                     },
@@ -1841,7 +1828,6 @@ fn Matrix(comptime Type: type) type {
                         else => |err2| return err2,
                     }
                 };
-                std.debug.print("============================\nSOLVED {}/{}\n{f}\n============================\n", .{ max_attempts, max_attempts, result });
                 return result;
             }
         }
