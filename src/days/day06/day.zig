@@ -323,10 +323,7 @@ pub const day = utils.Day{
 };
 
 pub fn main(init: std.process.Init) !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
-    try day.run(gpa.allocator());
+    try day.runMain(init);
 }
 
 test "day 06" {

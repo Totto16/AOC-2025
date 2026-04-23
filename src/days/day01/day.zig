@@ -156,11 +156,8 @@ pub const day = utils.Day{
     .num = generated.num,
 };
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
-    try day.run(gpa.allocator());
+pub fn main(init: std.process.Init) !void {
+    try day.runMain(init);
 }
 
 test "day 01" {
@@ -171,8 +168,10 @@ test "day 01" {
 }
 
 test "day 01 - manual" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.testing.allocator;
     defer _ = gpa.deinit();
+
+    //  var io = std.testing.io;
 
     const rotation_test_1 = try solveSecond(gpa.allocator(), "R1000");
 

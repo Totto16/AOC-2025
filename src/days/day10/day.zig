@@ -1752,7 +1752,7 @@ pub const day = utils.Day{
 };
 
 pub fn main(init: std.process.Init) !void {
-    try day.runMain();
+    try day.runMain(init);
 }
 
 test "day 10" {

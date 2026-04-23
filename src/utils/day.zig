@@ -367,22 +367,19 @@ pub const Day = struct {
         try tty.StdoutWriter.global().printWithDefaultColor(day_fmt ++ " Solution for part {}{s}{} is: {}{f}\n", getDayFmtArgs(self.num, tty.Style{ .foreground = .Green }) ++ .{ tty.Style{ .foreground = .Cyan, .font_style = .{ .bold = true } }, part, tty.Style{ .foreground = .Green }, tty.Style{ .foreground = .Magenta, .font_style = .{ .bold = true } }, solution });
     }
 
-    pub fn runMain(self: *const Day) !void {
-        var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-        defer _ = gpa.deinit();
+    pub fn runMain(self: *const Day, init: std.process.Init) !void {
+        const options = try DayOptions.parse(init.gpa);
 
-        const options = try DayOptions.parse(gpa.allocator());
-
-        try self.runAdvanced(gpa.allocator(), options, null);
+        try self.runAdvanced(init.gpa, init.io, options, null);
     }
 
     pub fn run(self: *const Day, allocator: std.mem.Allocator) !void {
         return self.runAdvanced(allocator, null, null);
     }
 
-    pub fn runAdvanced(self: *const Day, allocator: std.mem.Allocator, options: ?DayOptions, progress_sub_manager: ?*terminal_progress.ProgressSubManager) !void {
+    pub fn runAdvanced(self: *const Day, allocator: std.mem.Allocator, io: std.Io, options: ?DayOptions, progress_sub_manager: ?*terminal_progress.ProgressSubManager) !void {
         if (progress_sub_manager) |p| {
-            try self.runImpl(allocator, options, p);
+            try self.runImpl(allocator, io, options, p);
             return;
         }
 
@@ -394,13 +391,13 @@ pub const Day = struct {
 
         var sub_manager = progress_manager.sub_manager();
 
-        try self.runImpl(allocator, options, &sub_manager);
+        try self.runImpl(allocator, io, options, &sub_manager);
 
         try sub_manager.end();
         try progress_manager.end();
     }
 
-    fn runImpl(self: *const Day, allocator: std.mem.Allocator, options_opt: ?DayOptions, progress_sub_manager: *terminal_progress.ProgressSubManager) !void {
+    fn runImpl(self: *const Day, allocator: std.mem.Allocator, io: std.Io, options_opt: ?DayOptions, progress_sub_manager: *terminal_progress.ProgressSubManager) !void {
         const options: DayOptions = blk: {
             if (options_opt) |options| {
                 break :blk options;
@@ -409,7 +406,7 @@ pub const Day = struct {
             }
         };
 
-        var tracker: Tracker = Tracker.init();
+        var tracker: Tracker = Tracker.init(io);
 
         //TODO. collect the two things in advance, so that the progress manager knows, the amount of progress in advance
         var sub_node: terminal_progress.ProgressNode = progress_sub_manager.start(0);

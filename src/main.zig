@@ -116,23 +116,22 @@ fn runAllDays(days: std.array_list.AlignedManaged(utils.Day, null), alloc: utils
 const main_helper = @import("main_helper");
 
 pub fn main(init: std.process.Init) !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    const alloc = init.gpa;
 
-    const options = try Options.parse(gpa.allocator());
+    const options = try Options.parse(alloc);
 
-    const days: std.array_list.AlignedManaged(utils.Day, null) = try main_helper.getDays(gpa.allocator());
+    const days: std.array_list.AlignedManaged(utils.Day, null) = try main_helper.getDays(alloc);
     defer days.deinit();
 
     if (options.day) |got_day| {
         if (got_day == 0) {
-            try runAllDays(days, gpa.allocator(), options.profile, options.part);
+            try runAllDays(days, alloc, options.profile, options.part);
             return;
         }
 
         for (days.items) |day| {
             if (day.num == got_day) {
-                try runDay(day, gpa.allocator(), options.profile, options.part);
+                try runDay(day, alloc, options.profile, options.part);
                 return;
             }
         }
@@ -140,7 +139,7 @@ pub fn main(init: std.process.Init) !void {
         std.debug.panic("invalid day: {}", .{got_day});
         return error.NoSuchDay;
     } else {
-        try runAllDays(days, gpa.allocator(), options.profile, options.part);
+        try runAllDays(days, alloc, options.profile, options.part);
         return;
     }
 }
