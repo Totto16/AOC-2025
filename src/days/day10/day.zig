@@ -966,9 +966,18 @@ fn Matrix(comptime Type: type) type {
             }
         };
 
-        const CompatibleRow = struct {
-            idx: usize,
-            scalar: T,
+        const RowOperation = union(enum(u8)) {
+            op_2: union(enum(u8)) {
+                normal: struct {
+                    scalar: T,
+                },
+                div: struct { scalar: T },
+            },
+            op_3: struct {
+                idx: usize,
+                scalar: T,
+            },
+            nothing,
         };
 
         pub fn init(content: [][]T) Self {
@@ -1012,6 +1021,53 @@ fn Matrix(comptime Type: type) type {
             const temp = self.content[row1];
             self.content[row1] = self.content[row2];
             self.content[row2] = temp;
+        }
+
+        // Gauss operation 2, Multiplying a row by a non-zero scalar.
+        fn gauss_op_2(self: *Self, row: usize, scalar: T) void {
+            std.debug.assert(!isZero(T, scalar));
+
+            for (0..self.row_len) |i| {
+                self.content[row][i] = self.content[row][i] * scalar;
+            }
+        }
+
+        // Gauss operation 2, Multiplying a row by a non-zero scalar, as we use int sometimes, we need to be able to apply this operation also as div, prerequisite is, that alls values are divisible by scalar or multipliable by 1/scalar
+        fn gauss_op_2_div(self: *Self, row: usize, scalar: T) void {
+            std.debug.assert(!isZero(T, scalar));
+
+            switch (@typeInfo(T)) {
+                .int => {
+                    // ok
+                },
+                .float => {
+                    std.debug.print("Not supported type for gauss_op_2_div: {s}\n", .{@typeName(T)});
+                },
+                else => {
+                    @compileError("Not supported type for gauss_op_2_div: " ++ @typeName(T));
+                },
+            }
+
+            for (0..self.row_len) |i| {
+                const value = self.content[row][i];
+
+                if (isZero(T, value)) {
+                    //nothing to do
+                    continue;
+                }
+
+                const isDivisible = isEvenlyDivisible(Type, value, scalar);
+                if (!isDivisible) {
+                    std.debug.panic("gauss_op_2_div: not evenly divisible by, {} / {}\n", .{ value, scalar });
+                }
+
+                const divResult = std.math.divExact(Type, value, scalar) catch {
+                    std.debug.panic("div wrong, this is an implementation error", .{});
+                    unreachable;
+                };
+
+                self.content[row][i] = divResult;
+            }
         }
 
         // Gauss operation 3, Adding a scalar multiple of one row to another
@@ -1114,6 +1170,8 @@ fn Matrix(comptime Type: type) type {
         const SolveErrors = utils.SolveErrors || error{NeedSolveAgain};
 
         fn trySolveImpl(self: *Self, allocator: utils.Allocator) SolveErrors!Equations {
+            std.debug.print("SOLVE INIT\n", .{});
+            std.debug.print("Matrix: {f}\n", .{self});
 
             // solving the equations using  Gaussian_elimination:
             // see: https://en.wikipedia.org/wiki/Gaussian_elimination
@@ -1144,6 +1202,9 @@ fn Matrix(comptime Type: type) type {
                     }
                 }
             }
+
+            std.debug.print("SORTED MATRIx\n", .{});
+            std.debug.print("Matrix: {f}\n", .{self});
 
             // perform op 3 until we have upper echelon form, triangular form
             // skip op 2, as we already have 1s in the places, given by the fact, that we have 0 or 1 before each prefix!
@@ -1243,7 +1304,7 @@ fn Matrix(comptime Type: type) type {
                                     }
                                 }
 
-                                var compatible_row: ?CompatibleRow = null;
+                                var row_op: RowOperation = RowOperation.nothing;
 
                                 switch (@typeInfo(Type)) {
                                     .int => {
@@ -1270,7 +1331,7 @@ fn Matrix(comptime Type: type) type {
                                             );
 
                                             if (isDivisible) {
-                                                const divResult = std.math.divFloor(
+                                                const divResult = std.math.divExact(
                                                     Type,
                                                     current_row_value - target,
                                                     value_to_check,
@@ -1282,16 +1343,70 @@ fn Matrix(comptime Type: type) type {
                                                 if (divResult == 0) {
                                                     // not really doable, go to the next one
                                                 } else {
-                                                    compatible_row = CompatibleRow{
+                                                    row_op = RowOperation{ .op_3 = .{
                                                         .idx = c,
                                                         .scalar = divResult,
-                                                    };
+                                                    } };
                                                     break :loop1;
                                                 }
                                                 break :loop1;
                                             } else {
                                                 // not evenly divisible, so not doable
                                             }
+                                        }
+
+                                        blk2: {
+                                            // only possible for pivots
+                                            if (!isPivot) {
+                                                break :blk2;
+                                            }
+
+                                            std.debug.assert(target == 1);
+
+                                            const original_value = self.content[column_selected][row_selected];
+
+                                            const isDivisible = isEvenlyDivisible(
+                                                Type,
+                                                original_value,
+                                                target,
+                                            );
+
+                                            std.debug.print("isDivisible: {}/{} => {}\n", .{ original_value, target, isDivisible });
+
+                                            if (isDivisible) {
+                                                const divResult = std.math.divExact(
+                                                    Type,
+                                                    original_value,
+                                                    target,
+                                                ) catch {
+                                                    std.debug.panic("div wrong, this is an implementation error", .{});
+                                                    unreachable;
+                                                };
+
+                                                std.debug.print("divResult: {}\n", .{divResult});
+
+                                                for (row_selected + 1..self.row_len) |r| {
+                                                    const to_check = self.content[column_selected][r];
+
+                                                    const checkOk = isEvenlyDivisible(
+                                                        Type,
+                                                        to_check,
+                                                        divResult,
+                                                    );
+
+                                                    if (!checkOk) {
+                                                        break :blk2;
+                                                    }
+                                                }
+
+                                                // NOTE: this is only doable, if all values are evenly divisible by divResult
+                                                row_op = RowOperation{ .op_2 = .{ .div = .{
+                                                    .scalar = divResult,
+                                                } } };
+                                                break :blk2;
+                                            }
+
+                                            break :blk2;
                                         }
                                     },
                                     .float => {
@@ -1318,7 +1433,7 @@ fn Matrix(comptime Type: type) type {
                                             );
 
                                             if (isDivisible) {
-                                                const divResult = std.math.divFloor(
+                                                const divResult = std.math.divExact(
                                                     Type,
                                                     current_row_value - target,
                                                     value_to_check,
@@ -1332,9 +1447,11 @@ fn Matrix(comptime Type: type) type {
                                                 } else {
                                                     // only mark this compatible, if this float is near to an int, it would be doable all the time, but that is not rellay helpfull here
                                                     if (floatNearInt(T, divResult)) |int| {
-                                                        compatible_row = CompatibleRow{
-                                                            .idx = c,
-                                                            .scalar = int,
+                                                        row_op = RowOperation{
+                                                            .op_3 = .{
+                                                                .idx = c,
+                                                                .scalar = int,
+                                                            },
                                                         };
                                                     }
                                                     break :loop1;
@@ -1343,31 +1460,109 @@ fn Matrix(comptime Type: type) type {
                                                 // not evenly divisible, so not doable
                                             }
                                         }
+
+                                        blk2: {
+                                            // only possible for pivots
+                                            if (!isPivot) {
+                                                break :blk2;
+                                            }
+
+                                            std.debug.assert(target == 1.0);
+
+                                            const original_value = self.content[column_selected][row_selected];
+
+                                            const isDivisible = isEvenlyDivisible(
+                                                Type,
+                                                original_value,
+                                                target,
+                                            );
+
+                                            std.debug.print("isDivisible: {}/{} => {}\n", .{ original_value, target, isDivisible });
+
+                                            if (isDivisible) {
+                                                const divResult = std.math.divExact(
+                                                    Type,
+                                                    original_value,
+                                                    target,
+                                                ) catch {
+                                                    std.debug.panic("div wrong, this is an implementation error", .{});
+                                                    unreachable;
+                                                };
+
+                                                std.debug.print("divResult: {}\n", .{divResult});
+
+                                                for (row_selected + 1..self.row_len) |r| {
+                                                    const to_check = self.content[column_selected][r];
+
+                                                    const checkOk = isEvenlyDivisible(
+                                                        Type,
+                                                        to_check,
+                                                        divResult,
+                                                    );
+
+                                                    if (!checkOk) {
+                                                        break :blk2;
+                                                    }
+                                                }
+
+                                                // NOTE: this is only doable, if all values are evenly divisible by divResult
+                                                row_op = RowOperation{ .op_2 = .{ .div = .{
+                                                    .scalar = divResult,
+                                                } } };
+                                                break :blk2;
+                                            }
+
+                                            break :blk2;
+                                        }
                                     },
                                     else => {
                                         @compileError("Not supported type for Matrix: " ++ @typeInfo(Type));
                                     },
                                 }
 
-                                if (compatible_row) |c_row| {
-                                    self.gauss_op_3(column_selected, c_row.idx, -c_row.scalar);
+                                switch (row_op) {
+                                    .op_3 => |c_row| {
+                                        self.gauss_op_3(column_selected, c_row.idx, -c_row.scalar);
 
-                                    { // assert that the result is as expected
-                                        const result = self.content[column_selected][row_selected];
+                                        { // assert that the result is as expected
+                                            const result = self.content[column_selected][row_selected];
 
-                                        if (isPivot) {
-                                            std.debug.assert(isPivotValue(Type, result));
-                                        } else {
-                                            std.debug.assert(isZero(Type, result));
+                                            if (isPivot) {
+                                                std.debug.assert(isPivotValue(Type, result));
+                                            } else {
+                                                std.debug.assert(isZero(Type, result));
+                                            }
                                         }
-                                    }
-                                } else {
-                                    if (isPivot) {
-                                        // note: the strict requirement for upper echelon form doesn't need a 1 pivot, so not doing it here!
-                                    } else {
-                                        // note: Not possible to reach 0, therefore try again, if the gauss op 1 is done another time, maybe this row is in a better spot
-                                        return SolveErrors.NeedSolveAgain;
-                                    }
+                                    },
+                                    .op_2 => |op| {
+                                        switch (op) {
+                                            .normal => |sc| {
+                                                self.gauss_op_2(column_selected, sc.scalar);
+                                            },
+                                            .div => |sc| {
+                                                self.gauss_op_2_div(column_selected, sc.scalar);
+                                            },
+                                        }
+
+                                        { // assert that the result is as expected
+                                            const result = self.content[column_selected][row_selected];
+
+                                            if (isPivot) {
+                                                std.debug.assert(isPivotValue(Type, result));
+                                            } else {
+                                                std.debug.assert(isZero(Type, result));
+                                            }
+                                        }
+                                    },
+                                    .nothing => {
+                                        if (isPivot) {
+                                            // note: the strict requirement for upper echelon form doesn't need a 1 pivot, so not doing it here!
+                                        } else {
+                                            // note: Not possible to reach 0, therefore try again, if the gauss op 1 is done another time, maybe this row is in a better spot
+                                            std.debug.print("found no suitable row: {} {} {f}\n", .{ column_selected, row_selected, self });
+                                            return SolveErrors.NeedSolveAgain;
+                                        }
+                                    },
                                 }
                             }
 
@@ -1434,7 +1629,7 @@ fn Matrix(comptime Type: type) type {
                                 break :blk_zero_check;
                             }
 
-                            var compatible_row: ?CompatibleRow = null;
+                            var row_operation: RowOperation = RowOperation.nothing;
 
                             switch (@typeInfo(Type)) {
                                 .int => {
@@ -1463,7 +1658,7 @@ fn Matrix(comptime Type: type) type {
                                         );
 
                                         if (isDivisible) {
-                                            const divResult = std.math.divFloor(
+                                            const divResult = std.math.divExact(
                                                 Type,
                                                 current_row_value,
                                                 value_to_check,
@@ -1475,10 +1670,10 @@ fn Matrix(comptime Type: type) type {
                                             if (divResult == 0) {
                                                 // not really doable, go to the next one
                                             } else {
-                                                compatible_row = CompatibleRow{
+                                                row_operation = RowOperation{ .op_3 = .{
                                                     .idx = c,
                                                     .scalar = divResult,
-                                                };
+                                                } };
                                                 break :loop1;
                                             }
                                             break :loop1;
@@ -1513,7 +1708,7 @@ fn Matrix(comptime Type: type) type {
                                         );
 
                                         if (isDivisible) {
-                                            const divResult = std.math.divFloor(
+                                            const divResult = std.math.divExact(
                                                 Type,
                                                 current_row_value,
                                                 value_to_check,
@@ -1527,10 +1722,10 @@ fn Matrix(comptime Type: type) type {
                                             } else {
                                                 // only mark this compatible, if this float is near to an int, it would be doable all the time, but that is not rellay helpfull here
                                                 if (floatNearInt(T, divResult)) |int| {
-                                                    compatible_row = CompatibleRow{
+                                                    row_operation = RowOperation{ .op_3 = .{
                                                         .idx = c,
                                                         .scalar = int,
-                                                    };
+                                                    } };
                                                 }
                                                 break :loop1;
                                             }
@@ -1544,12 +1739,18 @@ fn Matrix(comptime Type: type) type {
                                 },
                             }
 
-                            if (compatible_row) |c_row| {
-                                self.gauss_op_3(column_selected, c_row.idx, -c_row.scalar);
-                                std.debug.assert(self.content[column_selected][row_selected] == 0);
-                            } else {
-                                // ignore otherwise, the resulting equations will be harder, but it unfortunately is like this
+                            switch (row_operation) {
+                                .op_3 => |c_row| {
+                                    self.gauss_op_3(column_selected, c_row.idx, -c_row.scalar);
+                                    std.debug.assert(self.content[column_selected][row_selected] == 0);
+                                },
+                                .op_2 => {
+                                    std.debug.panic("Not yet supported", .{});
+                                },
+                                .nothing => {
+                                    // ignore otherwise, the resulting equations will be harder, but it unfortunately is like this
 
+                                },
                             }
                         }
 
@@ -1630,7 +1831,7 @@ fn Matrix(comptime Type: type) type {
                         SolveErrors.NeedSolveAgain => {
                             solve_attempts += 1;
 
-                            if (max_attempts >= max_attempts) {
+                            if (solve_attempts >= max_attempts) {
                                 std.debug.print("Failed to solve in {} attempts\n", .{max_attempts});
                                 return utils.SolveErrors.NotSolved;
                             }
@@ -1640,6 +1841,7 @@ fn Matrix(comptime Type: type) type {
                         else => |err2| return err2,
                     }
                 };
+                std.debug.print("============================\nSOLVED {}/{}\n{f}\n============================\n", .{ max_attempts, max_attempts, result });
                 return result;
             }
         }
@@ -1733,7 +1935,7 @@ fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input:
     var machines = try parseMachines(allocator, input);
     defer machines.deinit();
 
-    const max_solve_attempts: u32 = if (category == .example) 20 else 1000;
+    const max_solve_attempts: u32 = if (category == .example) 20 else 3;
 
     var sum: u64 = 0;
 
@@ -1782,9 +1984,8 @@ test "day 10" {
 }
 
 test "day 10 - solve equations for minimum - test eq 0" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    var alloc = gpa.allocator();
+    const alloc = std.testing.allocator;
+
     const MatrixTypeTest: type = i64;
 
     var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
@@ -1875,9 +2076,8 @@ test "day 10 - solve equations for minimum - test eq 0" {
 }
 
 test "day 10 - solve equations for minimum - test eq 1" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    var alloc = gpa.allocator();
+    const alloc = std.testing.allocator;
+
     const MatrixTypeTest: type = i64;
 
     var machines = try parseMachines(alloc, "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}");
@@ -1960,8 +2160,8 @@ test "day 10 - solve equations for minimum - test eq 1" {
 }
 
 test "day 10 - solve second - i64" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    const alloc = std.testing.allocator;
+
     const MatrixTypeTest: type = i64;
 
     const testInput =
@@ -1972,13 +2172,13 @@ test "day 10 - solve second - i64" {
 
     const rows_sum = 10 + 12 + 11;
 
-    const result = try solveSecondImpl(MatrixTypeTest, gpa.allocator(), testInput);
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
 }
 
 test "day 10 - solve second - f64" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    const alloc = std.testing.allocator;
+
     const MatrixTypeTest: type = f64;
 
     const testInput =
@@ -1989,6 +2189,36 @@ test "day 10 - solve second - f64" {
 
     const rows_sum = 10 + 12 + 11;
 
-    const result = try solveSecondImpl(MatrixTypeTest, gpa.allocator(), testInput);
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
+
+test "day 10 - solve test complex matrix - i64" {
+    const alloc = std.testing.allocator;
+
+    const MatrixTypeTest: type = i64;
+
+    const testInput =
+        \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
+    ;
+
+    const rows_sum = 239;
+
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
+    try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
+}
+
+test "day 10 - solve test complex matrix - f64" {
+    const alloc = std.testing.allocator;
+
+    const MatrixTypeTest: type = f64;
+
+    const testInput =
+        \\[.####.] (1,5) (2,3,4,5) (2,3,5) (0,3,4) (0,1,2,5) {205,212,214,27,27,230}
+    ;
+
+    const rows_sum = 239;
+
+    const result = try solveSecondImpl(MatrixTypeTest, alloc, testInput, utils.SolveCategory.example);
     try std.testing.expectEqual(utils.Solution{ .u64 = rows_sum }, result);
 }
