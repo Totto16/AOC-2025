@@ -148,7 +148,10 @@ pub fn build(b: *std.Build) !void {
 
     const parser_mod_kv = ModuleKV{ .module = parser_mod, .name = "parser" };
 
-    const test_runner: std.Build.Step.Compile.TestRunner = std.Build.Step.Compile.TestRunner{ .path = b.path("src/utils/test_runner.zig"), .mode = .simple };
+    const test_runner: std.Build.Step.Compile.TestRunner = std.Build.Step.Compile.TestRunner{
+        .path = b.path("src/utils/test_runner.zig"),
+        .mode = .simple,
+    };
 
     var days: std.array_list.AlignedManaged(DayObj, null) = std.array_list.AlignedManaged(DayObj, null).init(alloc);
     defer days.deinit();
@@ -330,11 +333,14 @@ pub fn build(b: *std.Build) !void {
 
         const install_main = b.addInstallArtifact(main_exe, .{});
 
-        const build_test = b.addTest(.{ .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
-            .target = target,
-            .optimize = optimize,
-        }), .test_runner = test_runner });
+        const build_test = b.addTest(.{
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/main.zig"),
+                .target = target,
+                .optimize = optimize,
+            }),
+            .test_runner = test_runner,
+        });
 
         linkModules(build_test, &[_]ModuleKV{ utils_mod_kv, tty_mod_kv, terminal_progress_kv, generated_module_kv, parser_mod_kv });
 
