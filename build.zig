@@ -1,7 +1,7 @@
 const std = @import("std");
 const CompileStep = std.Build.Step.Compile;
 
-const required_zig_version = std.SemanticVersion.parse("0.15.0") catch unreachable;
+const required_zig_version = std.SemanticVersion.parse("0.16.0") catch unreachable;
 
 const ModuleKV = struct { name: []const u8, module: *std.Build.Module };
 
@@ -87,7 +87,12 @@ const DayObj = struct {
 pub fn build(b: *std.Build) !void {
     if (comptime @import("builtin").zig_version.order(required_zig_version) == .lt) {
         std.debug.print("Warning: Your version of Zig too old. You will need to download a newer build\n", .{});
-        std.os.exit(1);
+        std.process.exit(1);
+    }
+
+    if (comptime @import("builtin").zig_version.order(required_zig_version) == .gt) {
+        std.debug.print("Warning: Your version of Zig too new. You will need to adapt ALL ZIG BREAKIGN CHANGES yourself. This might take a year or so xD\n", .{});
+        std.process.exit(1);
     }
 
     const alloc: std.mem.Allocator = b.allocator;
