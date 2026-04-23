@@ -334,7 +334,7 @@ fn solveForFewestLightPresses(allocator: utils.Allocator, machine: Machine) util
     return utils.SolveErrors.NotSolved;
 }
 
-fn solveFirst(allocator: utils.Allocator, input: utils.Str) utils.SolveResult {
+fn solveFirst(allocator: utils.Allocator, input: utils.Str, category: utils.SolveCategory) utils.SolveResult {
     var machines = try parseMachines(allocator, input);
     defer machines.deinit();
 
@@ -345,6 +345,8 @@ fn solveFirst(allocator: utils.Allocator, input: utils.Str) utils.SolveResult {
 
         sum += result;
     }
+
+    _ = category;
 
     return utils.Solution{ .u64 = sum };
 }
@@ -669,6 +671,23 @@ fn isPivotValue(comptime Type: type, value: Type) bool {
         },
         else => {
             @compileError("Not supported type for isPivotValue: " ++ @typeInfo(Type));
+        },
+    }
+}
+
+fn getScoreValU(
+    comptime Type: type,
+) type {
+    switch (@typeInfo(Type)) {
+        .int => |val| {
+            if (val.signedness != .signed) {
+                @compileError("Not supported type for getScoreValU: " ++ @typeInfo(Type));
+            }
+
+            return @Int(.unsigned, val.bits - 1);
+        },
+        else => {
+            @compileError("Not supported type for getScoreValU: " ++ @typeInfo(Type));
         },
     }
 }
@@ -1048,7 +1067,8 @@ fn Matrix(comptime Type: type) type {
             return true;
         }
 
-        const ScoreVal: type = i64;
+        const ScoreVal = i64;
+        const ScoreValU = getScoreValU(ScoreVal);
 
         // this is the basis for a good solving, as we try to score good options > 0 and bad options < 0, the better ones are higher, even the bas ones
         fn getScoreForRow(self: *const Self, pivot: usize, current_row: usize) ScoreVal {
@@ -1058,32 +1078,33 @@ fn Matrix(comptime Type: type) type {
             var result: ScoreVal = 0; // neutral
 
             for (row, 0..) |r, i| {
+                //  std.debug.print("result: {}\n", .{result});
                 if (i == pivot) {
                     if (isZero(Type, r)) {
                         // really bad, return immediately the worst value
                         return std.math.minInt(ScoreVal);
                     } else {
-                        result += 10 * std.math.pow(u63, 10, @as(u63, @intCast(i)) + 1);
+                        result += 10 * std.math.pow(ScoreValU, 10, @as(ScoreValU, @intCast(i)) + 1);
                     }
                 } else if (i < pivot) {
                     // before pivot, 0 means GOOD, non zero means bad
                     if (isZero(Type, r)) {
-                        result += 10 * std.math.pow(u63, 10, @as(u63, @intCast(i)) + 1);
+                        result += 10 * std.math.pow(ScoreValU, 10, @as(ScoreValU, @intCast(i)) + 1);
                     } else {
                         // bad, so reset to minimum, so that it cant get better than a perfect one
                         result = std.math.minInt(ScoreVal);
                     }
                 } else {
                     // after pivot, not that important, but still, more zeroes is better
-                    std.debug.print("pow: {} ** {} {}\n", .{ 3, i, r });
+                    //  std.debug.print("pow: {} ** {} {}\n", .{ 3, i, r });
                     if (isZero(Type, r)) {
-                        result += 10 * std.math.pow(u63, 3, @as(u63, @intCast(i)) + 1);
+                        result += 10 * std.math.pow(ScoreValU, 3, @as(ScoreValU, @intCast(i)) + 1);
                     } else {
-                        std.debug.print("as cats: {}\n", .{@as(u63, @intCast(i))});
-                        result -= 10 * std.math.pow(u63, 3, @as(u63, @intCast(i)) + 1);
+                        //    std.debug.print("as cats: {} {}\n", .{ result, @as(ScoreValU, @intCast(i)) });
+                        result = result -| 10 * std.math.pow(ScoreValU, 3, @as(ScoreValU, @intCast(i)) + 1);
                     }
 
-                    std.debug.print("AFTER {}\n", .{r});
+                    // std.debug.print("AFTER {}\n", .{r});
                 }
             }
 
@@ -1600,9 +1621,7 @@ fn Matrix(comptime Type: type) type {
             return Equations.init(variables, equations);
         }
 
-        const MAX_SOLVE_ATTEMPTS = 20;
-
-        pub fn solve(self: *Self, allocator: utils.Allocator) utils.SolveErrors!Equations {
+        pub fn solve(self: *Self, allocator: utils.Allocator, max_attempts: u32) utils.SolveErrors!Equations {
             var solve_attempts: usize = 0;
 
             solve_loop: while (true) {
@@ -1611,7 +1630,8 @@ fn Matrix(comptime Type: type) type {
                         SolveErrors.NeedSolveAgain => {
                             solve_attempts += 1;
 
-                            if (solve_attempts >= Self.MAX_SOLVE_ATTEMPTS) {
+                            if (max_attempts >= max_attempts) {
+                                std.debug.print("Failed to solve in {} attempts\n", .{max_attempts});
                                 return utils.SolveErrors.NotSolved;
                             }
 
@@ -1675,14 +1695,14 @@ pub fn MatrixfromMachine(comptime MatrixType: type, allocator: utils.Allocator, 
     return Matrix(MatrixType).init(content);
 }
 
-fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allocator, machine: Machine) utils.SolveErrors!u64 {
+fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allocator, machine: Machine, max_solve_attempts: u32) utils.SolveErrors!u64 {
     const compact_buttons = try machine.compactButtons(allocator, MAX_BUTTON_SIZE);
     defer allocator.free(compact_buttons);
 
     var matrix = try MatrixfromMachine(MatrixType, allocator, compact_buttons, machine.joltages);
     defer matrix.deinit(allocator);
 
-    var equations = try matrix.solve(allocator);
+    var equations = try matrix.solve(allocator, max_solve_attempts);
     defer equations.deinit(allocator);
 
     const maybe_solve_path = try equations.get_solve_path(allocator);
@@ -1709,14 +1729,16 @@ fn solveForFewestJoltagePresses(comptime MatrixType: type, allocator: utils.Allo
     return utils.SolveErrors.NotSolved;
 }
 
-fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input: utils.Str) utils.SolveResult {
+fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input: utils.Str, category: utils.SolveCategory) utils.SolveResult {
     var machines = try parseMachines(allocator, input);
     defer machines.deinit();
+
+    const max_solve_attempts: u32 = if (category == .example) 20 else 1000;
 
     var sum: u64 = 0;
 
     for (machines.underlying.items) |machine| {
-        const result = try solveForFewestJoltagePresses(MatrixType, allocator, machine);
+        const result = try solveForFewestJoltagePresses(MatrixType, allocator, machine, max_solve_attempts);
         sum += result;
     }
 
@@ -1726,14 +1748,14 @@ fn solveSecondImpl(comptime MatrixType: type, allocator: utils.Allocator, input:
 // I challenged myself to only use integers for the matrix operations, but also made the matrix type compatible with using floats (the comparisons need an epsilon there)
 const MatrixTypeUsed: type = i64;
 
-fn solveSecond(allocator: utils.Allocator, input: utils.Str) utils.SolveResult {
-    return solveSecondImpl(MatrixTypeUsed, allocator, input);
+fn solveSecond(allocator: utils.Allocator, input: utils.Str, category: utils.SolveCategory) utils.SolveResult {
+    return solveSecondImpl(MatrixTypeUsed, allocator, input, category);
 }
 
 const generated = @import("generated");
 
 pub const day = utils.Day{
-    .solver = utils.Solver{ .individual = .{ .first = solveFirst, .second = solveSecond } },
+    .solver = utils.Solver{ .individual_extended = .{ .first = solveFirst, .second = solveSecond } },
     .solutions = .{
         .first = .{ .implemented = .{
             .solution = .{ .u64 = 7 },
