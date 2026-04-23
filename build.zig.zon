@@ -8,8 +8,8 @@
             .hash = "ansi_term-0.1.0-_baAywpoAABEqsPmS5Jz_CddDCrG8qdIyRIESH8D2fzd",
         },
         .terminal_progress = .{
-            .url = "https://github.com/Totto16/terminal_progress/releases/download/zig-v0.0.2/terminal_progress-zig-v0.0.2.tar.gz",
-            .hash = "terminal_progress-0.0.2-lq4vE5NDAABqQ4-oV_Vp_6SIbUDRLHKH4zaZ-fv0fGmI",
+            .url = "https://github.com/Totto16/terminal_progress/releases/download/zig-v0.0.3/terminal_progress-zig-v0.0.3.tar.gz",
+            .hash = "terminal_progress-0.0.3-lq4vE2RcAAAuwy_gIbRs0auUZAyg9z9eggJ0ZviPyy74",
         },
         .ziglangSet = .{
             .url = "git+https://github.com/deckarep/ziglang-set.git#d63232266deb61c334da8f198e32a3fb51012650",
