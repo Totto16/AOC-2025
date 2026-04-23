@@ -241,14 +241,13 @@ fn GenericDescriptions(comptime O: type) type {
                 };
             }
 
-            return @Type(std.builtin.Type{
-                .@"struct" = std.builtin.Type.Struct{
-                    .layout = .auto,
-                    .fields = &fields,
-                    .decls = &.{},
-                    .is_tuple = false,
-                },
-            });
+            return @Struct(
+                .auto,
+                null,
+                &fields,
+                &.{},
+                false,
+            );
         },
         else => @compileError("Expected struct, found '" ++ @typeName(O) ++ "'"),
     }
